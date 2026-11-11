@@ -36,9 +36,12 @@ public sealed partial class ChatboxSurface
 
         var open = _theme.ImageViewer(ImageViewerPopupId, texture, ViewerFileName(url), width =>
         {
-            var button = ImGui.GetFrameHeight();
             var spacing = _theme.Gap(0.4f);
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + MathF.Max(0f, width - button * 3f - spacing * 2f));
+            var buttons = IconButtonWidth(FontAwesomeIcon.ExternalLinkAlt)
+                          + IconButtonWidth(FontAwesomeIcon.Link)
+                          + IconButtonWidth(FontAwesomeIcon.Download)
+                          + spacing * 2f;
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + MathF.Max(0f, width - buttons));
 
             if (_theme.IconButton("##viewer-open", FontAwesomeIcon.ExternalLinkAlt, "Open in browser")) OpenLink(_viewerLink);
 
