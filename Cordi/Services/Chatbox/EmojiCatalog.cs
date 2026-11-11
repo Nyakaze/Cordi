@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Cordi.Core;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -20,6 +21,8 @@ public sealed class EmojiCatalogGroup
 
 public static class EmojiCatalog
 {
+    private static CordiLogService Log => CordiPlugin.Plugin.LogService;
+
     private const string ResourceName = "Cordi.Resources.chatbox-emoji.txt";
 
     private static IReadOnlyList<EmojiCatalogGroup>? _groups;
@@ -125,7 +128,7 @@ public static class EmojiCatalog
         }
         catch (Exception ex)
         {
-            Service.Log.Warning($"[Chatbox] Emoji catalog could not be loaded: {ex.Message}");
+            Log.Warning("Chatbox", $"Emoji catalog could not be loaded: {ex.Message}");
         }
 
         _groups = groups;

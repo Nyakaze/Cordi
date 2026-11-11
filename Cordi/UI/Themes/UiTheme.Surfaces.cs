@@ -21,6 +21,83 @@ public sealed partial class UiTheme
         _confirmArmFrame = ImGui.GetFrameCount() + 1;
     }
 
+    public bool ImageViewer(string id, IDalamudTextureWrap? image, string caption, Action<float> drawActions)
+    {
+        if (!ImGui.IsPopupOpen(id)) return false;
+
+        var viewport = ImGui.GetMainViewport();
+        var pad = new Vector2(PadX(1.2f), PadY(1.2f));
+        var bar = Scaled(ControlHeight) + Gap(0.6f);
+        var room = viewport.WorkSize * ImageViewerFill - pad * 2f - new Vector2(0f, bar);
+        var size = new Vector2(Scaled(240f), Scaled(160f));
+
+        if (image != null)
+        {
+            var fit = MathF.Min(1f, MathF.Min(room.X / MathF.Max(1f, image.Width), room.Y / MathF.Max(1f, image.Height)));
+            size = new Vector2(image.Width * fit, image.Height * fit);
+        }
+
+        var window = new Vector2(MathF.Max(size.X, Scaled(320f)), size.Y + bar) + pad * 2f;
+
+        ImGui.SetNextWindowViewport(viewport.ID);
+        ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize * 0.5f, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
+        ImGui.SetNextWindowSize(window, ImGuiCond.Always);
+
+        using var color = ImRaii.PushColor(ImGuiCol.PopupBg, CardBg)
+            .Push(ImGuiCol.Border, WindowBorder)
+            .Push(ImGuiCol.Text, Text);
+        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupRounding, Radius(1.2f))
+            .Push(ImGuiStyleVar.WindowPadding, pad)
+            .Push(ImGuiStyleVar.WindowBorderSize, 1f * ImGuiHelpers.GlobalScale);
+
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar
+            | ImGuiWindowFlags.NoResize
+            | ImGuiWindowFlags.NoMove
+            | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoScrollbar;
+
+        if (!ImGui.BeginPopupModal(id, flags)) return false;
+
+        try
+        {
+            var origin = ImGui.GetCursorScreenPos();
+            var offset = new Vector2((ImGui.GetContentRegionAvail().X - size.X) * 0.5f, 0f);
+
+            if (image != null)
+            {
+                ImGui.SetCursorScreenPos(origin + offset);
+                ImGui.Image(image.Handle, size);
+            }
+            else
+            {
+                Surface(origin + offset, origin + offset + size, FrameBg, rounding: Radius(0.6f));
+                ImGui.Dummy(size);
+            }
+
+            ImGui.Dummy(new Vector2(0f, Gap(0.3f)));
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(MutedText, Fit(caption, ImGui.GetContentRegionAvail().X * 0.5f));
+            ImGui.SameLine();
+            drawActions(ImGui.GetContentRegionAvail().X);
+
+            var outside = !ImGui.IsWindowAppearing()
+                          && ImGui.IsMouseClicked(ImGuiMouseButton.Left)
+                          && !ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
+
+            if (ImGui.IsKeyPressed(ImGuiKey.Escape) || outside)
+            {
+                ImGui.CloseCurrentPopup();
+                return false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            ImGui.EndPopup();
+        }
+    }
+
     public UiConfirmResult ConfirmDialog(
         string id,
         string title,
@@ -267,6 +344,36 @@ public sealed partial class UiTheme
         }
 
         draw.AddRect(min, max, ImGui.GetColorU32(Border), rounding);
+    }
+
+    public bool SpoilerCover(string id, Vector2 min, Vector2 max)
+    {
+        ImGui.SetCursorScreenPos(min);
+        var clicked = ImGui.InvisibleButton(id, Vector2.Max(max - min, Vector2.One));
+        var hovered = ImGui.IsItemHovered();
+
+        if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? UiTheme.SpoilerFillHover : UiTheme.SpoilerFill), Radius(0.6f));
+
+        const string label = "SPOILER";
+        var size = ImGui.CalcTextSize(label);
+        draw.AddText(min + (max - min - size) * 0.5f, ImGui.GetColorU32(MutedText), label);
+
+        return clicked;
+    }
+
+    public void InputBadge(Vector2 inputMin, Vector2 inputMax, string text, Vector4 color)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var size = ImGui.CalcTextSize(text);
+        var pad = new Vector2(PadX(0.4f), PadY(0.15f));
+        var max = new Vector2(inputMax.X - PadX(0.4f), inputMin.Y + (inputMax.Y - inputMin.Y + size.Y) * 0.5f + pad.Y);
+        var min = max - size - pad * 2f;
+
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(color.X, color.Y, color.Z, 0.22f)), Radius(0.4f));
+        draw.AddText(min + pad, ImGui.GetColorU32(color), text);
     }
 
     public void Meter(Vector2 min, Vector2 max, float fraction, Vector4 color)

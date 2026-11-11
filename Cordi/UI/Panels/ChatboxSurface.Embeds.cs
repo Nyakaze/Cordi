@@ -227,6 +227,18 @@ public sealed partial class ChatboxSurface
         }
 
         var origin = ImGui.GetCursorScreenPos();
+
+        if ((ChatboxMarkdown.IsSpoilerUrl(url) || ChatboxMarkdown.IsSpoilerUrl(ResolveMedia(url)))
+            && !_revealedSpoilers.Contains(message.Seq))
+        {
+            if (_theme.SpoilerCover($"##spoiler-embed-{message.Seq}-{url.GetHashCode()}", origin, origin + new Vector2(width, height)))
+                RevealSpoilers(message);
+
+            ImGui.SetCursorScreenPos(origin);
+            ImGui.Dummy(new Vector2(width, height));
+            return;
+        }
+
         AnimatedTextureWrap.MarkVisible(texture, new Vector2(width, height));
         ImGui.Image(texture.Handle, new Vector2(width, height));
 
@@ -255,7 +267,8 @@ public sealed partial class ChatboxSurface
             else if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) OpenLink(url);
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) OpenImageViewer(ResolveMedia(url) ?? url, url);
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Middle)) OpenLink(url);
             }
         }
     }

@@ -218,7 +218,7 @@ public sealed partial class ChatboxSurface
     private void DrawTranslatedContent(ChatboxMessage message)
     {
         DrawTranslationBadge(message);
-        _flow.Text(message.TranslatedText ?? string.Empty, Translation.TranslationColor);
+        _flow.Text(message.TranslatedText ?? string.Empty, Translation.TranslationColor, true);
     }
 
     private void DrawTranslationLine(ChatboxMessage message, float width)

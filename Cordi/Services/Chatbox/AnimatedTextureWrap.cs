@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Cordi.Core;
+using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures.TextureWraps;
@@ -7,6 +8,8 @@ namespace Cordi.Services.Chatbox;
 
 public sealed class AnimatedTextureWrap : IDalamudTextureWrap
 {
+    private static CordiLogService Log => CordiPlugin.Plugin.LogService;
+
     private const int MaxStepsPerAdvance = 64;
     private const double MaxDeltaMs = 250d;
 
@@ -94,7 +97,7 @@ public sealed class AnimatedTextureWrap : IDalamudTextureWrap
         foreach (var frame in _frames)
         {
             try { frame.Wrap.Dispose(); }
-            catch (Exception ex) { Service.Log.Debug($"[Chatbox] Frame dispose failed: {ex.Message}"); }
+            catch (Exception ex) { Log.Debug("Chatbox", $"Frame dispose failed: {ex.Message}"); }
         }
     }
 }

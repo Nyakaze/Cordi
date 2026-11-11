@@ -24,6 +24,9 @@ public sealed partial class ChatboxService
 
     private readonly record struct UploadTarget(ulong? ChannelId, XivChatType Type, string? Correspondent);
 
+    private IReadOnlyList<ContentSegment> Markdown(IReadOnlyList<ContentSegment> segments) =>
+        Config.RenderMarkdown ? ChatboxMarkdown.Apply(segments) : segments;
+
     public static bool IsUploadFile(string fileName) =>
         UploadExtensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);
 
@@ -68,6 +71,44 @@ public sealed partial class ChatboxService
         return text[0] == '/'
             ? _emoji.ToGame(text, Config.RelayEmotesAsUrls).Length
             : GameBody(channel, text, reply).Length;
+    }
+
+    public int OutgoingParts(ChatboxChannelState channel, string text, ChatboxReplyRef? reply, int uploads)
+    {
+        text = text.Trim();
+
+        if (text.Length > 0 && text[0] == '/') return 1;
+
+        var caption = text.Length == 0 ? string.Empty : GameBody(channel, text, reply);
+
+        if (uploads == 0)
+            return caption.Length == 0 ? 0 : SplitForSending(caption).Count;
+
+        const int limit = ChatboxConfig.MaxMessageLength;
+        var joined = caption.Length > 0 && caption.Length + 1 + UploadLinkLength <= limit;
+        var parts = caption.Length > 0 && !joined ? SplitForSending(caption).Count : 0;
+        var length = joined ? caption.Length : 0;
+        var lines = 1;
+
+        for (var i = 0; i < uploads; i++)
+        {
+            if (length == 0)
+            {
+                length = UploadLinkLength;
+                continue;
+            }
+
+            if (length + 1 + UploadLinkLength <= limit)
+            {
+                length += 1 + UploadLinkLength;
+                continue;
+            }
+
+            lines++;
+            length = UploadLinkLength;
+        }
+
+        return parts + lines;
     }
 
     private string GameBody(ChatboxChannelState channel, string text, ChatboxReplyRef? reply)

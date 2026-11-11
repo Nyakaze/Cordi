@@ -78,6 +78,12 @@ public partial class ChatboxTab
                 innerWidth, () => Cfg.KeepFocusAfterSend, v => Cfg.KeepFocusAfterSend = v);
 
             DrawToggleRow(
+                "chatbox-draft-per-channel", FontAwesomeIcon.PenFancy,
+                "Keep a Draft per Channel",
+                "Each channel keeps its own unsent text, reply and images. Off shares one input between all channels.",
+                innerWidth, () => Cfg.KeepDraftPerChannel, v => Cfg.KeepDraftPerChannel = v);
+
+            DrawToggleRow(
                 "chatbox-focus-sound", FontAwesomeIcon.VolumeUp,
                 "Play Sound on Focus",
                 "Plays the game's chat click when the input field gains focus, like the vanilla chat log.",

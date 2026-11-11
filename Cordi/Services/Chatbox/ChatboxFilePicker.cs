@@ -14,6 +14,43 @@ public static class ChatboxFilePicker
         public IntPtr Handle => handle;
     }
 
+    public static void SaveImage(string fileName, byte[] bytes)
+    {
+        if (Interlocked.Exchange(ref _open, 1) == 1) return;
+
+        var owner = Process.GetCurrentProcess().MainWindowHandle;
+        var extension = System.IO.Path.GetExtension(fileName);
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var dialog = new SaveFileDialog
+                {
+                    Title = "Save image",
+                    FileName = fileName,
+                    Filter = extension.Length > 0 ? $"Image|*{extension}|All files|*.*" : "All files|*.*",
+                    OverwritePrompt = true,
+                };
+
+                var result = owner != IntPtr.Zero ? dialog.ShowDialog(new Owner(owner)) : dialog.ShowDialog();
+                if (result == DialogResult.OK) System.IO.File.WriteAllBytes(dialog.FileName, bytes);
+            }
+            catch (Exception ex)
+            {
+                Core.CordiPlugin.Plugin.LogService.Warning("Chatbox", $"Could not save the image: {ex.Message}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _open, 0);
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+    }
+
     public static void PickImages(Action<string[]> picked)
     {
         if (Interlocked.Exchange(ref _open, 1) == 1) return;

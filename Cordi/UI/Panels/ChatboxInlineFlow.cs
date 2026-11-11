@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Numerics;
 using Cordi.Services.Chatbox;
@@ -24,8 +26,14 @@ public sealed class ChatboxInlineFlow
     private float _clipBottom;
     private bool _active;
     private bool _placed;
+    private float _lineExtra;
+    private TextStyle _style;
+    private bool _quote;
+    private float _quoteBase;
 
     public bool AnyHovered { get; private set; }
+
+    public Func<TextStyle, IDisposable?>? StyleFont { get; set; }
 
     public ChatboxInlineFlow(UiTheme theme)
     {
@@ -44,6 +52,10 @@ public sealed class ChatboxInlineFlow
         _y = 0f;
         _active = true;
         _placed = false;
+        _lineExtra = 0f;
+        _style = TextStyle.None;
+        _quote = false;
+        _quoteBase = 0f;
         AnyHovered = false;
 
         var top = ImGui.GetWindowPos().Y;
@@ -63,7 +75,70 @@ public sealed class ChatboxInlineFlow
     {
         if (!_active) return;
         _x = _indent;
-        _y += _lineHeight + _lineSpacing;
+        _y += _lineHeight + _lineSpacing + _lineExtra;
+        _lineExtra = 0f;
+
+        if (_quote) DrawQuoteBar();
+    }
+
+    public void Quote(bool on)
+    {
+        if (!_active || on == _quote) return;
+
+        _quote = on;
+
+        if (!on)
+        {
+            _indent = _quoteBase;
+            return;
+        }
+
+        _quoteBase = _indent;
+        _indent += (UiTheme.QuoteBarWidth + UiTheme.QuoteBarGap) * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        if (_x < _indent) _x = _indent;
+
+        DrawQuoteBar();
+    }
+
+    private void DrawQuoteBar()
+    {
+        var top = _origin.Y + _y;
+        if (top > _clipBottom || top + _lineHeight < _clipTop) return;
+
+        _theme.QuoteBarAt(_draw, new Vector2(_origin.X + _quoteBase, top), _lineHeight + _lineSpacing);
+    }
+
+    public void CodeBlock(string code, Vector4 color)
+    {
+        if (!_active) return;
+
+        using var font = StyleFont?.Invoke(TextStyle.CodeBlock);
+
+        if (_x > _indent) NewLine();
+
+        var lines = code.TrimEnd('\n').Split('\n');
+        var lineHeight = ImGui.GetTextLineHeight();
+        var pad = _theme.PadX(0.5f);
+        var height = lines.Length * lineHeight + pad * 2f;
+
+        var min = new Vector2(_origin.X + _x, _origin.Y + _y);
+        var max = new Vector2(_origin.X + _wrapWidth, min.Y + height);
+
+        if (max.Y >= _clipTop && min.Y <= _clipBottom)
+        {
+            _theme.CodeBlockBox(_draw, min, max);
+            _draw.PushClipRect(min, max, true);
+
+            var col = ImGui.GetColorU32(color);
+            for (var i = 0; i < lines.Length; i++)
+                _draw.AddText(min + new Vector2(pad, pad + i * lineHeight), col, lines[i]);
+
+            _draw.PopClipRect();
+        }
+
+        _placed = true;
+        _lineExtra = MathF.Max(_lineExtra, height - _lineHeight);
+        _x = _wrapWidth + 1f;
     }
 
     public float End()
@@ -73,7 +148,7 @@ public sealed class ChatboxInlineFlow
 
         if (!_placed) return 0f;
 
-        var height = _y + _lineHeight;
+        var height = _y + _lineHeight + _lineExtra;
 
         ImGui.SetCursorScreenPos(_origin);
         ImGui.Dummy(new Vector2(_wrapWidth, height));
@@ -88,7 +163,11 @@ public sealed class ChatboxInlineFlow
 
     private Vector2 Place(float width, float height)
     {
-        var position = new Vector2(_origin.X + _x, _origin.Y + _y + (_lineHeight - height) * 0.5f);
+        var extra = height - _lineHeight;
+        if (extra > 0f && (_style & ChatboxMarkdown.Headers) != 0) _lineExtra = MathF.Max(_lineExtra, extra);
+
+        var top = _lineExtra > 0f && height > _lineHeight ? _y : _y + (_lineHeight - height) * 0.5f;
+        var position = new Vector2(_origin.X + _x, _origin.Y + top);
         _x += width;
         _placed = true;
         return position;
@@ -99,16 +178,33 @@ public sealed class ChatboxInlineFlow
         var position = Place(size.X, size.Y);
         if (position.Y + size.Y < _clipTop || position.Y > _clipBottom) return;
 
-        _draw.AddText(position, ImGui.GetColorU32(color), text);
+        if (_style == TextStyle.None) _draw.AddText(position, ImGui.GetColorU32(color), text);
+        else _theme.StyledText(_draw, position, size, ImGui.GetColorU32(color), text, _style);
     }
 
-    public void Text(string text, Vector4 color)
+    public void Text(string text, Vector4 color, bool alignEnd = false, TextStyle style = TextStyle.None)
     {
         if (!_active || string.IsNullOrEmpty(text)) return;
 
+        using var font = style == TextStyle.None ? null : StyleFont?.Invoke(style);
+        _style = style;
+
+        try
+        {
+            DrawText(text, color, alignEnd);
+        }
+        finally
+        {
+            _style = TextStyle.None;
+        }
+    }
+
+    private void DrawText(string text, Vector4 color, bool alignEnd)
+    {
+
         if (ChatboxRtlText.HasRtl(text))
         {
-            RtlText(text, color);
+            RtlText(text, color, alignEnd);
             return;
         }
 
@@ -132,11 +228,64 @@ public sealed class ChatboxInlineFlow
         }
     }
 
-    private void RtlText(string text, Vector4 color)
+    private sealed class RtlLayout
     {
-        var rtl = ChatboxRtlText.IsRtlParagraph(text);
-        var shaped = ChatboxRtlText.Shape(text);
+        public required string Shaped { get; init; }
+        public required bool Rtl { get; init; }
+        public (float StartX, float Indent, float Wrap, float FontSize, bool AlignEnd) Key { get; set; }
+        public bool Built { get; set; }
+        public List<RtlLine> Lines { get; } = new();
+    }
+
+    private readonly record struct RtlLine(string Visual, Vector2 Size, bool BreakBefore, bool AlignRight);
+
+    private static readonly ConditionalWeakTable<string, RtlLayout> RtlLayouts = new();
+
+    private void RtlText(string text, Vector4 color, bool alignEnd)
+    {
+        var layout = RtlLayouts.GetValue(text, value => new RtlLayout
+        {
+            Shaped = ChatboxRtlText.Shape(value),
+            Rtl = ChatboxRtlText.IsRtlParagraph(value),
+        });
+
+        var key = (_x, _indent, _wrapWidth, ImGui.GetFontSize(), alignEnd);
+        if (!layout.Built || layout.Key != key)
+        {
+            BuildRtlLayout(layout, alignEnd);
+            layout.Key = key;
+            layout.Built = true;
+        }
+
+        foreach (var line in layout.Lines)
+        {
+            if (line.BreakBefore) NewLine();
+            if (line.AlignRight) _x = MathF.Max(_x, _wrapWidth - line.Size.X);
+
+            Emit(line.Visual, color, line.Size);
+        }
+    }
+
+    private void BuildRtlLayout(RtlLayout layout, bool alignEnd)
+    {
+        layout.Lines.Clear();
+
+        var shaped = layout.Shaped;
+        var x = _x;
         var line = new StringBuilder();
+        var breakBefore = false;
+
+        void Flush(string content, bool last)
+        {
+            if (content.Length == 0) return;
+
+            var visual = ChatboxRtlText.Visual(content, layout.Rtl);
+            var size = ImGui.CalcTextSize(visual);
+            var alignRight = layout.Rtl && x <= _indent && (!last || alignEnd);
+
+            layout.Lines.Add(new RtlLine(visual, size, breakBefore, alignRight));
+            x = alignRight ? _wrapWidth : x + size.X;
+        }
 
         var start = 0;
         while (start < shaped.Length)
@@ -147,35 +296,34 @@ public sealed class ChatboxInlineFlow
 
             if (line.Length == 0)
             {
-                if (_x <= _indent && string.IsNullOrWhiteSpace(token)) continue;
-                EnsureRoom(ImGui.CalcTextSize(token).X);
+                if (x <= _indent && string.IsNullOrWhiteSpace(token)) continue;
+
+                if (x > _indent && x + ImGui.CalcTextSize(token).X > _wrapWidth)
+                {
+                    breakBefore = true;
+                    x = _indent;
+                }
+
                 line.Append(token);
                 continue;
             }
 
             var candidate = string.Concat(line.ToString(), token).TrimEnd();
-            if (_x + ImGui.CalcTextSize(candidate).X <= _wrapWidth)
+            if (x + ImGui.CalcTextSize(candidate).X <= _wrapWidth)
             {
                 line.Append(token);
                 continue;
             }
 
-            EmitRtlLine(line.ToString().TrimEnd(), color, rtl);
-            NewLine();
+            Flush(line.ToString().TrimEnd(), false);
+            breakBefore = true;
+            x = _indent;
             line.Clear();
 
             if (!string.IsNullOrWhiteSpace(token)) line.Append(token);
         }
 
-        if (line.Length > 0) EmitRtlLine(line.ToString(), color, rtl);
-    }
-
-    private void EmitRtlLine(string line, Vector4 color, bool rtl)
-    {
-        if (line.Length == 0) return;
-
-        var visual = ChatboxRtlText.Visual(line, rtl);
-        Emit(visual, color, ImGui.CalcTextSize(visual));
+        Flush(line.ToString(), true);
     }
 
     private static int TokenEnd(ReadOnlySpan<char> text, int start)

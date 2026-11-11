@@ -515,6 +515,6 @@ public sealed partial class ChatboxService
         _gameChatHidden = false;
 
         try { SetGameChatVisible(true); }
-        catch (Exception ex) { Service.Log.Debug($"[Chatbox] Could not restore the game chat: {ex.Message}"); }
+        catch (Exception ex) { Log.Debug("Chatbox", $"Could not restore the game chat: {ex.Message}"); }
     }
 }

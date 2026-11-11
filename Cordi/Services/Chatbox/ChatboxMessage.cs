@@ -48,6 +48,8 @@ public sealed class ContentSegment
     public string? ImageUrl { get; init; }
     public string? Url { get; init; }
     public bool TargetsMe { get; init; }
+    public TextStyle Style { get; set; }
+    public bool Spoiler => (Style & TextStyle.Spoiler) != 0;
 
     public Vector4? Color { get; set; }
 

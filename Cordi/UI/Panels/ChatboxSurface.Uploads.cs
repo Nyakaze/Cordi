@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
 using Cordi.Configuration;
 using Cordi.Services.Chatbox;
 using Cordi.UI.Themes;
@@ -27,10 +29,13 @@ public sealed partial class ChatboxSurface
     }
 
     private readonly List<PendingUpload> _uploads = new();
-    private readonly ConcurrentQueue<(ChatboxChannelState Channel, string Path)> _pickedUploads = new();
+    private readonly ConcurrentQueue<(ChatboxChannelState Channel, ChatboxUpload File)> _loadedUploads = new();
+    private int _pasteRunning;
 
     private string _meterInput = string.Empty;
     private int _meterLength;
+    private int _meterParts;
+    private int _meterUploads = -1;
     private long _meterReplySeq;
     private string _meterChannel = string.Empty;
 
@@ -74,26 +79,55 @@ public sealed partial class ChatboxSurface
         });
     }
 
-    private void AddUploadFromPath(ChatboxChannelState channel, string path)
+    private void LoadUploadsFromPaths(ChatboxChannelState channel, IReadOnlyList<string> paths)
     {
-        try
-        {
-            var info = new FileInfo(path);
-            if (!info.Exists) return;
+        var log = _plugin.LogService;
 
-            var bytes = info.Length > ChatboxService.MaxUploadBytes ? Array.Empty<byte>() : File.ReadAllBytes(path);
-            AddUpload(channel, info.Name, bytes);
-        }
-        catch (Exception ex)
+        _ = Task.Run(async () =>
         {
-            _plugin.LogService.Warning("Chatbox", $"Could not read {path}: {ex.Message}");
-        }
+            foreach (var path in paths)
+            {
+                try
+                {
+                    var info = new FileInfo(path);
+                    if (!info.Exists) continue;
+
+                    var bytes = info.Length > ChatboxService.MaxUploadBytes
+                        ? Array.Empty<byte>()
+                        : await File.ReadAllBytesAsync(path).ConfigureAwait(false);
+
+                    _loadedUploads.Enqueue((channel, new ChatboxUpload(info.Name, bytes)));
+                }
+                catch (Exception ex)
+                {
+                    log.Warning("Chatbox", $"Could not read {path}: {ex.Message}");
+                }
+            }
+        });
     }
 
     private void PasteUploads(ChatboxChannelState channel)
     {
-        foreach (var upload in ChatboxClipboardImages.Read())
-            AddUpload(channel, upload.FileName, upload.Bytes);
+        if (Interlocked.Exchange(ref _pasteRunning, 1) == 1) return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                foreach (var upload in ChatboxClipboardImages.Read())
+                    _loadedUploads.Enqueue((channel, upload));
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _pasteRunning, 0);
+            }
+        });
+    }
+
+    private void DrainLoadedUploads()
+    {
+        while (_loadedUploads.TryDequeue(out var loaded))
+            AddUpload(loaded.Channel, loaded.File.FileName, loaded.File.Bytes);
     }
 
     private void RemoveUpload(PendingUpload upload)
@@ -130,19 +164,12 @@ public sealed partial class ChatboxSurface
         {
             if (_theme.IconButton("##chatbox-attach", FontAwesomeIcon.Paperclip))
             {
-                ChatboxFilePicker.PickImages(paths =>
-                {
-                    foreach (var path in paths)
-                        _pickedUploads.Enqueue((channel, path));
-                });
+                ChatboxFilePicker.PickImages(paths => LoadUploadsFromPaths(channel, paths));
             }
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             _theme.Tooltip(allowed ? "Attach images. You can also paste or drop them here." : UploadUnmapped);
-
-        while (_pickedUploads.TryDequeue(out var picked))
-            AddUploadFromPath(picked.Channel, picked.Path);
     }
 
     private void OfferUploadDrop()
@@ -164,8 +191,7 @@ public sealed partial class ChatboxSurface
         if (!Chatbox.UploadsConnected || !Service.DragDrop.ServiceAvailable) return;
         if (!Service.DragDrop.CreateImGuiTarget(UploadDragLabel, out var files, out _)) return;
 
-        foreach (var path in files.Where(ChatboxService.IsUploadFile))
-            AddUploadFromPath(channel, path);
+        LoadUploadsFromPaths(channel, files.Where(ChatboxService.IsUploadFile).ToList());
     }
 
     private void DrawUploadStrip()
@@ -207,12 +233,19 @@ public sealed partial class ChatboxSurface
     {
         var replySeq = _replyTarget?.Seq ?? 0;
 
-        if (!string.Equals(_meterInput, _input, StringComparison.Ordinal) || _meterReplySeq != replySeq || _meterChannel != channel.Id)
+        if (!string.Equals(_meterInput, _input, StringComparison.Ordinal)
+            || _meterReplySeq != replySeq
+            || _meterChannel != channel.Id
+            || _meterUploads != _uploads.Count)
         {
             _meterInput = _input;
             _meterReplySeq = replySeq;
             _meterChannel = channel.Id;
-            _meterLength = Chatbox.OutgoingLength(channel, _emoteFont.Expand(_input), _replyTarget);
+            _meterUploads = _uploads.Count;
+
+            var expanded = _emoteFont.Expand(_input);
+            _meterLength = Chatbox.OutgoingLength(channel, expanded, _replyTarget);
+            _meterParts = Chatbox.OutgoingParts(channel, expanded, _replyTarget, _uploads.Count);
         }
 
         const int limit = ChatboxConfig.MaxMessageLength;
@@ -231,6 +264,8 @@ public sealed partial class ChatboxSurface
 
         _theme.Meter(min, max, fraction, color);
 
+        if (_meterParts > 1) _theme.InputBadge(inputMin, inputMax, $"{_meterParts} parts", color);
+
         ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, inputMax.Y));
         ImGui.Dummy(new Vector2(0f, gap * 2f + height));
 
@@ -241,12 +276,10 @@ public sealed partial class ChatboxSurface
         if (_uploads.Count > 0)
             summary += $"\nIncludes about {ChatboxService.UploadLinkLength} characters for each image link.";
 
-        if (length > limit)
-        {
-            summary += _uploads.Count > 0 || Config.SplitLongMessages
-                ? "\nToo long for one message, so it goes out in several."
-                : "\nToo long for one message, so the end is cut off.";
-        }
+        if (_meterParts > 1)
+            summary += $"\nGoes out as {_meterParts} messages.";
+        else if (length > limit)
+            summary += "\nToo long for one message, so the end is cut off.";
 
         _theme.Tooltip(summary);
     }

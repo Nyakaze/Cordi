@@ -143,7 +143,7 @@ public sealed partial class ChatboxService
         }
         catch (Exception ex)
         {
-            Service.Log.Debug($"[Chatbox] Failed to encode SeString: {ex.Message}");
+            Log.Debug("Chatbox", $"Failed to encode SeString: {ex.Message}");
             return null;
         }
     }
@@ -158,7 +158,7 @@ public sealed partial class ChatboxService
             var p = _parser.Parse(content?.TextValue ?? string.Empty, resolver);
             onlyEmotes = p.OnlyEmotes;
             mentionsMe = p.MentionsMe;
-            return p.Segments;
+            return Markdown(p.Segments);
         }
 
         var segments = new List<ContentSegment>();
@@ -338,11 +338,11 @@ public sealed partial class ChatboxService
             var p = _parser.Parse(content.TextValue, resolver);
             onlyEmotes = p.OnlyEmotes;
             mentionsMe = p.MentionsMe;
-            return p.Segments;
+            return Markdown(p.Segments);
         }
 
         onlyEmotes = segments.All(s => s.Kind == SegmentKind.Emote);
-        return segments;
+        return Markdown(segments);
     }
 
     public void PostSystemMessage(string channelId, string text)
@@ -583,7 +583,7 @@ public sealed partial class ChatboxService
             }
             catch (Exception ex)
             {
-                Service.Log.Debug($"[Chatbox] Avatar lookup failed for {entry.AuthorKey}: {ex.Message}");
+                Log.Debug("Chatbox", $"Avatar lookup failed for {entry.AuthorKey}: {ex.Message}");
             }
         });
     }

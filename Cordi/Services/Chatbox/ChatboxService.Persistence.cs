@@ -123,7 +123,7 @@ public sealed partial class ChatboxService
         if (string.IsNullOrEmpty(message.RawContent)) return;
 
         var parsed = _parser.Parse(message.RawContent, CachedResolver(channel));
-        message.Segments = parsed.Segments;
+        message.Segments = Markdown(parsed.Segments);
         message.OnlyEmotes = parsed.OnlyEmotes;
 
         Emotes.Record(message);
@@ -162,7 +162,7 @@ public sealed partial class ChatboxService
         catch (Exception ex)
         {
             message.SourcePayload = null;
-            Service.Log.Debug($"[Chatbox] Failed to restore SeString for seq {message.Seq}: {ex.Message}");
+            Log.Debug("Chatbox", $"Failed to restore SeString for seq {message.Seq}: {ex.Message}");
         }
 
         return message.Source;

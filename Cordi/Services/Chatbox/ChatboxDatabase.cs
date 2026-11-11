@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Cordi.Core;
+using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Data.Sqlite;
@@ -7,6 +8,8 @@ namespace Cordi.Services.Chatbox;
 
 public sealed class ChatboxDatabase : IDisposable
 {
+    private static CordiLogService Log => CordiPlugin.Plugin.LogService;
+
     private const int SchemaVersion = 8;
 
     private static bool _nativeReady;
@@ -59,7 +62,7 @@ public sealed class ChatboxDatabase : IDisposable
             }
             catch (Exception ex)
             {
-                Service.Log.Error(ex, "[Chatbox] Failed to preload e_sqlite3.dll");
+                Log.Error("Chatbox", "Failed to preload e_sqlite3.dll", ex);
             }
         }
     }
@@ -190,7 +193,7 @@ public sealed class ChatboxDatabase : IDisposable
             }
             catch (Exception ex)
             {
-                Service.Log.Error(ex, $"[Chatbox] Database write failed: {context}");
+                Log.Error("Chatbox", $"Database write failed: {context}", ex);
             }
         }
     }
@@ -219,7 +222,7 @@ public sealed class ChatboxDatabase : IDisposable
             }
             catch (Exception ex)
             {
-                Service.Log.Error(ex, $"[Chatbox] Database read failed: {context}");
+                Log.Error("Chatbox", $"Database read failed: {context}", ex);
                 return fallback;
             }
         }
@@ -273,7 +276,7 @@ public sealed class ChatboxDatabase : IDisposable
             }
             catch (Exception ex)
             {
-                Service.Log.Debug($"[Chatbox] Checkpoint on shutdown failed: {ex.Message}");
+                Log.Debug("Chatbox", $"Checkpoint on shutdown failed: {ex.Message}");
             }
 
             _connection.Dispose();

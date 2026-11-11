@@ -133,6 +133,7 @@ public class ChatboxConfig : IWindowChromeConfig
 
     public bool ShowAvatars { get; set; } = true;
     public float AvatarSize { get; set; } = 40f;
+    public float TextScale { get; set; } = 1f;
     public bool RoundAvatars { get; set; } = true;
     public bool ShowLodestoneAvatars { get; set; } = true;
 
@@ -160,6 +161,8 @@ public class ChatboxConfig : IWindowChromeConfig
     public bool RenderCustomEmotes { get; set; } = true;
     public bool RenderUnicodeEmoji { get; set; } = true;
     public bool RenderShortcodes { get; set; } = true;
+    public bool RenderMarkdown { get; set; } = true;
+    public bool ShowFormatToolbar { get; set; } = true;
     public bool RenderGuildEmotesByName { get; set; } = true;
     public float EmoteScale { get; set; } = 1.35f;
     public bool JumboLoneEmotes { get; set; } = true;
@@ -203,6 +206,7 @@ public class ChatboxConfig : IWindowChromeConfig
     public const int InputBufferLength = 2048;
 
     public bool KeepFocusAfterSend { get; set; } = true;
+    public bool KeepDraftPerChannel { get; set; } = true;
     public bool PlaySoundOnInputFocus { get; set; } = true;
     public bool WarnOnMissingSlash { get; set; } = true;
     public bool SplitLongMessages { get; set; } = true;

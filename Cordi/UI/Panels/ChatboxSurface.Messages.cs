@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using Cordi.Configuration;
@@ -18,11 +19,7 @@ public sealed partial class ChatboxSurface
     private const int ScrollSettleFrames = 3;
     private const float CullMargin = 240f;
 
-    private readonly record struct RowMetrics(float Height, bool Grouped, int Repeats, bool Collapsed);
-
     private int _rowRepeats = 1;
-    private (long Seq, Vector2 Min, Vector2 Max) _toolbarShown;
-    private (long Seq, Vector2 Min, Vector2 Max) _toolbarDrawn;
     private long _scrollToSeq;
     private float _scrollToAlign = 0.5f;
     private long _anchorSeq;
@@ -32,15 +29,14 @@ public sealed partial class ChatboxSurface
     private bool _stickToBottom = true;
     private ChatboxChannelConfig? _drawChannel;
     private readonly System.Collections.Generic.HashSet<long> _revealedAds = new();
+    private readonly System.Collections.Generic.HashSet<long> _revealedSpoilers = new();
+
+    private void RevealSpoilers(ChatboxMessage message)
+    {
+        _revealedSpoilers.Add(message.Seq);
+        ForgetRow(message.Seq);
+    }
     private readonly System.Collections.Generic.List<ChatboxMessage> _drawBuffer = new();
-    private readonly System.Collections.Generic.Dictionary<long, RowMetrics> _rowMetrics = new();
-    private readonly System.Collections.Generic.List<float> _rowTops = new();
-    private int _rowMetricsKey;
-    private int _rowTopsValid;
-    private long _rowTopsSeq0;
-    private long _metricsScrollToSeq;
-    private long _metricsHighlightSeq;
-    private long _metricsDividerSeq;
 
     private bool HoveringRect(Vector2 min, Vector2 max) =>
         ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
@@ -242,206 +238,6 @@ public sealed partial class ChatboxSurface
         return true;
     }
 
-    private void SyncRowMetrics(float width, long dividerSeq)
-    {
-        var key = HashCode.Combine(
-            HashCode.Combine(
-                (int)(width * 4f),
-                (int)Config.Layout,
-                Config.ShowAvatars,
-                Config.AvatarSize,
-                Config.MessageSpacing,
-                Config.LineSpacing,
-                Config.EmoteScale,
-                Config.JumboEmoteScale),
-            HashCode.Combine(
-                (int)Config.Timestamps,
-                (int)Config.NameStyle,
-                Config.ShowReplyPreview,
-                Config.GroupConsecutive,
-                Config.CompactSystemMessages,
-                Config.JumboLoneEmotes,
-                ImGuiHelpers.GlobalScale,
-                ImGui.GetTextLineHeight()),
-            HashCode.Combine(
-                Config.GroupWindowSeconds,
-                Config.CollapseRepeats,
-                Config.CollapseWindowSeconds,
-                Config.EnableReplies,
-                _emoteFont.Available,
-                TranslationMetricsKey()));
-
-        if (key != _rowMetricsKey || dividerSeq != _metricsDividerSeq)
-        {
-            _rowMetricsKey = key;
-            _metricsDividerSeq = dividerSeq;
-            _metricsScrollToSeq = _scrollToSeq;
-            _metricsHighlightSeq = _highlightSeq;
-            ResetRowMetrics();
-            return;
-        }
-
-        if (_scrollToSeq != _metricsScrollToSeq)
-        {
-            ForgetRow(_metricsScrollToSeq);
-            ForgetRow(_scrollToSeq);
-            _metricsScrollToSeq = _scrollToSeq;
-        }
-
-        if (_highlightSeq != _metricsHighlightSeq)
-        {
-            ForgetRow(_metricsHighlightSeq);
-            ForgetRow(_highlightSeq);
-            _metricsHighlightSeq = _highlightSeq;
-        }
-
-        if (_rowMetrics.Count > _drawBuffer.Count * 2 + 64)
-        {
-            ResetRowMetrics();
-            return;
-        }
-
-        if (_rowTopsValid == 0)
-        {
-            _rowTopsSeq0 = _drawBuffer[0].Seq;
-            return;
-        }
-
-        if (_drawBuffer[0].Seq != _rowTopsSeq0) InvalidateRowTops();
-        else if (_rowTopsValid > _drawBuffer.Count) _rowTopsValid = _drawBuffer.Count;
-    }
-
-    private void ResetRowMetrics()
-    {
-        _rowMetrics.Clear();
-        InvalidateRowTops();
-    }
-
-    private void InvalidateRowTops()
-    {
-        _rowTops.Clear();
-        _rowTopsValid = 0;
-        _rowTopsSeq0 = _drawBuffer.Count > 0 ? _drawBuffer[0].Seq : 0;
-    }
-
-    internal void ForgetRow(long seq)
-    {
-        if (seq == 0) return;
-        if (!_rowMetrics.Remove(seq)) return;
-
-        InvalidateRowTops();
-    }
-
-    private void WriteRowTop(int index, float top)
-    {
-        if (index < _rowTops.Count) _rowTops[index] = top;
-        else if (index == _rowTops.Count) _rowTops.Add(top);
-        else return;
-
-        if (index >= _rowTopsValid) _rowTopsValid = index + 1;
-    }
-
-    private int ResolveFirstRow(float viewTop)
-    {
-        var limit = Math.Min(_rowTopsValid, _drawBuffer.Count);
-        if (limit <= 1 || viewTop <= 0f) return 0;
-
-        var lo = 0;
-        var hi = limit - 1;
-        var found = 0;
-
-        while (lo <= hi)
-        {
-            var mid = (lo + hi) >> 1;
-            if (_rowTops[mid] <= viewTop)
-            {
-                found = mid;
-                lo = mid + 1;
-            }
-            else
-            {
-                hi = mid - 1;
-            }
-        }
-
-        while (found > 0 && _rowTops[found - 1] >= _rowTops[found]) found--;
-
-        return found;
-    }
-
-    private bool CollapsesInto(ChatboxMessage message, ChatboxMessage next)
-    {
-        if (!Config.CollapseRepeats) return false;
-        if (message.Seq == _scrollToSeq || message.Seq == _highlightSeq) return false;
-        if (message.FilteredAsAd || next.FilteredAsAd) return false;
-        if (message.Reply != null || next.Reply != null) return false;
-        if (message.Attachments.Count > 0 || next.Attachments.Count > 0) return false;
-        if (message.Origin != next.Origin || message.GameChatType != next.GameChatType) return false;
-        if (!string.Equals(message.AuthorKey, next.AuthorKey, StringComparison.Ordinal)) return false;
-        if (message.RawContent.Length == 0) return false;
-        if (!string.Equals(message.RawContent, next.RawContent, StringComparison.Ordinal)) return false;
-
-        return (next.Timestamp - message.Timestamp).TotalSeconds <= Config.CollapseWindowSeconds;
-    }
-
-    private static void FlushCulledRows(ref float height, float spacing)
-    {
-        if (height <= 0f) return;
-
-        ImGui.Dummy(new Vector2(0f, MathF.Max(height - spacing, 0f)));
-        height = 0f;
-    }
-
-    private void ApplyScrollAnchor(float anchorTop)
-    {
-        if (_anchorSeq == 0 || float.IsNaN(anchorTop)) return;
-        if (_stickToBottom || _scrollToBottomFrames > 0 || _scrollToSeq != 0) return;
-
-        var delta = anchorTop - _anchorTop;
-        if (MathF.Abs(delta) < 0.5f) return;
-
-        ImGui.SetScrollY(ImGui.GetScrollY() + delta);
-        _lastScrollY += delta;
-        _lastScrollMax = ImGui.GetScrollMaxY();
-    }
-
-    private void UpdateStickToBottom()
-    {
-        var scrollY = ImGui.GetScrollY();
-        var maxScroll = ImGui.GetScrollMaxY();
-        var threshold = 6f * ImGuiHelpers.GlobalScale;
-        var scrolledUp = maxScroll >= _lastScrollMax - 0.5f && scrollY < _lastScrollY - 0.5f;
-        var grew = maxScroll > _lastScrollMax + 0.5f;
-
-        if (_scrollToBottomFrames > 0)
-        {
-            if (scrolledUp) _scrollToBottomFrames = 0;
-            else if (grew) _scrollToBottomFrames = ScrollSettleFrames;
-        }
-
-        if (_scrollToBottomFrames > 0)
-            _stickToBottom = true;
-        else if (scrolledUp)
-            _stickToBottom = false;
-        else if (maxScroll <= 0f || scrollY >= maxScroll - threshold)
-            _stickToBottom = true;
-
-        _lastScrollY = scrollY;
-        _lastScrollMax = maxScroll;
-    }
-
-    private bool ShouldGroup(ChatboxMessage? previous, ChatboxMessage message)
-    {
-        if (!Config.GroupConsecutive || previous == null) return false;
-        if (Config.Layout == ChatboxLayout.Compact) return false;
-        if (message.Reply != null || previous.IsSystem || message.IsSystem) return false;
-        if (message.FilteredAsAd || previous.FilteredAsAd) return false;
-        if (!string.Equals(previous.AuthorKey, message.AuthorKey, StringComparison.Ordinal)) return false;
-        if (previous.Origin != message.Origin || previous.GameChatType != message.GameChatType) return false;
-
-        return (message.Timestamp - previous.Timestamp).TotalSeconds <= Config.GroupWindowSeconds;
-    }
-
     private void DrawMessage(
         ImDrawListPtr draw, ChatboxChannelState channel, ChatboxMessage message, bool grouped, int repeats)
     {
@@ -544,10 +340,50 @@ public sealed partial class ChatboxSurface
         return _flow.End();
     }
 
+    private static int LastVisibleSegment(IReadOnlyList<ContentSegment> segments)
+    {
+        for (var i = segments.Count - 1; i >= 0; i--)
+        {
+            if (segments[i].Kind != SegmentKind.Text || !string.IsNullOrWhiteSpace(segments[i].Text)) return i;
+        }
+
+        return -1;
+    }
+
     private void DrawSegments(ChatboxMessage message, Vector4 textColor, float emoteSize)
     {
-        foreach (var segment in message.Segments)
+        var segments = message.Segments;
+        var last = _rowRepeats > 1 ? -1 : LastVisibleSegment(segments);
+
+        var hideSpoilers = !_revealedSpoilers.Contains(message.Seq);
+
+        for (var index = 0; index < segments.Count; index++)
         {
+            var segment = segments[index];
+            var style = segment.Style;
+
+            _flow.Quote((style & TextStyle.Quote) != 0);
+
+            if ((style & TextStyle.CodeBlock) != 0)
+            {
+                index = DrawCodeBlock(segments, index, textColor);
+                continue;
+            }
+
+            if (segment.Spoiler && hideSpoilers)
+            {
+                var cover = segment.Kind == SegmentKind.Text ? segment.Text : "      ";
+
+                if (_flow.Pill(cover, UiTheme.SpoilerFill, UiTheme.SpoilerFill, _theme.Radius(0.3f), out var spoilerHovered))
+                    RevealSpoilers(message);
+
+                if (spoilerHovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+                continue;
+            }
+
+            var color = (style & TextStyle.Subtext) != 0 ? _theme.MutedText : segment.Color ?? textColor;
+
             switch (segment.Kind)
             {
                 case SegmentKind.LineBreak:
@@ -571,7 +407,7 @@ public sealed partial class ChatboxSurface
                     break;
 
                 case SegmentKind.AutoTranslate:
-                    _flow.Text(segment.Text, segment.Color ?? textColor);
+                    _flow.Text(segment.Text, color, index == last, style);
                     break;
 
                 case SegmentKind.GameIcon:
@@ -587,10 +423,27 @@ public sealed partial class ChatboxSurface
                 }
 
                 default:
-                    _flow.Text(segment.Text, segment.Color ?? textColor);
+                    _flow.Text(segment.Text, color, index == last, style);
                     break;
             }
         }
+
+        _flow.Quote(false);
+    }
+
+    private int DrawCodeBlock(IReadOnlyList<ContentSegment> segments, int start, Vector4 textColor)
+    {
+        var code = new System.Text.StringBuilder();
+        var index = start;
+
+        for (; index < segments.Count && (segments[index].Style & TextStyle.CodeBlock) != 0; index++)
+        {
+            var segment = segments[index];
+            code.Append(segment.Kind == SegmentKind.LineBreak ? "\n" : segment.Text);
+        }
+
+        _flow.CodeBlock(code.ToString(), textColor);
+        return index - 1;
     }
 
     private void RequestRowMedia(ChatboxMessage message)
@@ -665,6 +518,17 @@ public sealed partial class ChatboxSurface
             size.Y = size.X * ratio;
 
             var origin = ImGui.GetCursorScreenPos();
+
+            if (ChatboxMarkdown.IsSpoilerUrl(attachment) && !_revealedSpoilers.Contains(message.Seq))
+            {
+                if (_theme.SpoilerCover($"##spoiler-{message.Seq}-{attachment.GetHashCode()}", origin, origin + size))
+                    RevealSpoilers(message);
+
+                ImGui.SetCursorScreenPos(origin);
+                ImGui.Dummy(size);
+                continue;
+            }
+
             AnimatedTextureWrap.MarkVisible(texture, size);
             ImGui.Image(texture.Handle, size);
             var imageMax = origin + size;
@@ -692,7 +556,8 @@ public sealed partial class ChatboxSurface
                 else if (hovered)
                 {
                     ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) OpenLink(attachment);
+                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) OpenImageViewer(attachment, attachment);
+                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Middle)) OpenLink(attachment);
                 }
             }
         }
@@ -735,154 +600,6 @@ public sealed partial class ChatboxSurface
 
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) JumpTo(channel, reply.Seq);
-    }
-
-    private void DrawHoverToolbar(ChatboxMessage message, Vector2 rowMin, Vector2 rowMax)
-    {
-        var saved = ImGui.GetCursorScreenPos();
-        var size = _theme.Scaled(UiTheme.HoverToolbarButtonSize);
-        var spacing = _theme.Gap(0.2f);
-        var pad = _theme.Gap(0.2f);
-
-        var (name, world) = Counterpart(message);
-        var replyType = ReplyChatType(message);
-        var canReply = replyType != XivChatType.None
-                       && (!ChatTypes.IsTell(replyType) || name.Length > 0);
-        var canOpenDm = Chatbox.CanOpenConversationWith(name, world);
-        var canTranslate = ManualTranslationReady(message);
-
-        var count = 2;
-        if (canReply) count++;
-        if (canOpenDm) count++;
-        if (canTranslate) count++;
-
-        var width = count * size + (count - 1) * spacing + 2f * pad;
-
-        var height = size + 2f * pad;
-        var top = MathF.Max(MathF.Min(rowMin.Y, rowMax.Y - height), ImGui.GetWindowPos().Y);
-        var panelMin = new Vector2(rowMax.X - width, top);
-        var panelMax = new Vector2(rowMax.X, top + height);
-        _toolbarDrawn = (message.Seq, panelMin, panelMax);
-
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(panelMin, panelMax, ImGui.GetColorU32(_theme.PanelBg), _theme.Radius(0.7f));
-        draw.AddRect(panelMin, panelMax, ImGui.GetColorU32(_theme.Border), _theme.Radius(0.7f));
-
-        var cursor = panelMin + new Vector2(pad, pad);
-
-        if (canReply)
-        {
-            var tooltip = ChatTypes.IsTell(replyType)
-                ? $"Reply to {name}"
-                : $"Reply in {ChatboxService.LabelFor(replyType)}";
-
-            if (_theme.IconAction("chatbox-reply", cursor, FontAwesomeIcon.Reply, _theme.Accent, tooltip, size, size))
-                ReplyTo(message, replyType);
-
-            cursor.X += size + spacing;
-        }
-
-        if (canOpenDm)
-        {
-            var tooltip = Chatbox.ConversationsInOwnWindow
-                ? $"Open the DM with {name} in a window"
-                : $"Open the DM with {name} in the chatbox";
-
-            if (_theme.IconAction(
-                    "chatbox-open-dm", cursor, FontAwesomeIcon.CommentDots, _theme.Accent, tooltip, size, size))
-                Chatbox.OpenConversationFor(name, world);
-
-            cursor.X += size + spacing;
-        }
-
-        if (canTranslate)
-        {
-            var translated = message.HasTranslation;
-            var tooltip = translated
-                ? "Translate again - pick the language this message is written in"
-                : "Translate this message";
-
-            if (_theme.IconAction(
-                    "chatbox-translate-message", cursor, FontAwesomeIcon.Language, _theme.Accent,
-                    tooltip, size, size))
-            {
-                if (translated) OpenMessageLanguageMenu(message, cursor, cursor + new Vector2(size, size));
-                else RequestTranslation(message);
-            }
-
-            cursor.X += size + spacing;
-        }
-
-        if (_theme.IconAction("chatbox-copy", cursor, FontAwesomeIcon.Copy, _theme.Accent, "Copy message", size, size))
-            ImGui.SetClipboardText(message.RawContent);
-
-        cursor.X += size + spacing;
-
-        if (_theme.IconAction(
-                "chatbox-copy-full", cursor, FontAwesomeIcon.FileAlt, _theme.Accent,
-                "Copy with name, time and channel", size, size))
-            ImGui.SetClipboardText(DescribeMessage(message));
-
-        ImGui.SetCursorScreenPos(saved);
-    }
-
-    private static (string Name, string World) Counterpart(ChatboxMessage message)
-    {
-        if (message.TellTarget.Length > 0)
-        {
-            var at = message.TellTarget.IndexOf('@');
-
-            return at > 0
-                ? (message.TellTarget[..at], message.TellTarget[(at + 1)..])
-                : (message.TellTarget, string.Empty);
-        }
-
-        return (message.AuthorName, message.AuthorWorld);
-    }
-
-    private static XivChatType ReplyChatType(ChatboxMessage message)
-    {
-        var type = message.GameChatType;
-
-        if (ChatTypes.IsTell(type)) return XivChatType.TellOutgoing;
-
-        if (type == XivChatType.CrossParty) type = XivChatType.Party;
-
-        return ChatboxService.IsSendTargetAvailable(type) ? type : XivChatType.None;
-    }
-
-    private void ReplyTo(ChatboxMessage message, XivChatType type)
-    {
-        if (ChatTypes.IsTell(type))
-        {
-            var (name, world) = Counterpart(message);
-            if (name.Length == 0) return;
-
-            InsertText(world.Length > 0 ? $"/tell {name}@{world} " : $"/tell {name} ");
-            _focusInput = true;
-            return;
-        }
-
-        Config.LastSendChatType = type;
-        _plugin.Config.Save();
-        _focusInput = true;
-    }
-
-    private string DescribeMessage(ChatboxMessage message)
-    {
-        var author = message.AuthorWorld.Length > 0
-            ? $"{message.AuthorName}@{message.AuthorWorld}"
-            : message.AuthorName;
-
-        var channel = Chatbox.ChannelDisplayName(message.ChannelId);
-
-        return author.Length > 0
-            ? string.Create(
-                CultureInfo.InvariantCulture,
-                $"[{message.Timestamp:yyyy-MM-dd HH:mm:ss}] [{channel}] {author}: {message.RawContent}")
-            : string.Create(
-                CultureInfo.InvariantCulture,
-                $"[{message.Timestamp:yyyy-MM-dd HH:mm:ss}] [{channel}] {message.RawContent}");
     }
 
     private void DrawNewMessageDivider()

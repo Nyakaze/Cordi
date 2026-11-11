@@ -63,6 +63,8 @@ public sealed partial class UiTheme
     public static readonly Vector4 TileGreen = new(0.24f, 0.78f, 0.48f, 1f);
     public static readonly Vector4 TileTeal = new(0.20f, 0.76f, 0.78f, 1f);
     public static readonly Vector4 TileRed = new(0.94f, 0.36f, 0.36f, 1f);
+    public static readonly Vector4 SpoilerFill = new(0.12f, 0.12f, 0.14f, 1f);
+    public static readonly Vector4 SpoilerFillHover = new(0.18f, 0.18f, 0.21f, 1f);
 
     public static float GlobalFontScale = 1.0f;
     public static bool GlobalFontBold = false;
@@ -125,6 +127,7 @@ public sealed partial class UiTheme
     public const float HoverToolbarButtonSize = 22f;
     public const float InputMeterHeight = 3f;
     public const float UploadThumbSize = 48f;
+    public const float ImageViewerFill = 0.85f;
     public const float EmojiPickerWidth = 420f;
     public const float EmojiPickerHeight = 470f;
     public const float EmojiPickerMinWidth = 260f;

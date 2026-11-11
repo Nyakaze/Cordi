@@ -22,7 +22,7 @@ public sealed partial class ChatboxSurface : IDisposable
     private readonly ChatboxConversationPicker _dmPicker;
     private readonly ChatboxAutocomplete _autocomplete;
 
-    private readonly ChatboxEmoteFont _emoteFont = new();
+    private readonly ChatboxEmoteFont _emoteFont;
     private readonly ImGui.ImGuiInputTextCallbackPtrDelegate _inputCallback;
 
     private string _input = string.Empty;
@@ -66,6 +66,8 @@ public sealed partial class ChatboxSurface : IDisposable
         _dmPicker = new ChatboxConversationPicker(plugin, theme);
         _autocomplete = new ChatboxAutocomplete(plugin, theme);
         _inputCallback = InputCallback;
+        _emoteFont = new ChatboxEmoteFont(() => plugin.Config.Chatbox.TextScale);
+        _flow.StyleFont = _emoteFont.PushStyle;
 
         PinnedChannelId = pinnedChannelId;
     }
@@ -114,6 +116,7 @@ public sealed partial class ChatboxSurface : IDisposable
         {
             DrawBody(inputHeight);
             DrawCommandGuard();
+            DrawImageViewer();
             return;
         }
 
@@ -134,6 +137,7 @@ public sealed partial class ChatboxSurface : IDisposable
         }
 
         DrawCommandGuard();
+        DrawImageViewer();
     }
 
     private void UpdateReadArming(bool windowFocused)
@@ -355,6 +359,8 @@ public sealed partial class ChatboxSurface : IDisposable
         {
             if (list)
             {
+                _emoteFont.SyncScale();
+
                 using (_emoteFont.Push())
                     DrawMessages(channel);
                 DrawAutocomplete();
@@ -429,6 +435,7 @@ public sealed partial class ChatboxSurface : IDisposable
         UnhookTranslation();
         DisposeSearch();
         ClearUploads();
+        ClearDrafts();
         _emoteFont.Dispose();
     }
 }

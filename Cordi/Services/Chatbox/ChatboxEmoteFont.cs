@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Numerics;
 using Cordi.Core;
+using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 
@@ -14,13 +15,28 @@ public sealed class ChatboxEmoteFont : IDisposable
 
     private readonly IFontAtlas _atlas;
     private readonly IFontHandle _handle;
+    private readonly IFontHandle _mono;
+    private readonly IFontHandle _header1;
+    private readonly IFontHandle _header2;
+    private readonly IFontHandle _subtext;
     private readonly string?[] _tokens = new string?[PoolSize];
     private readonly string?[] _urls = new string?[PoolSize];
 
     private int _next;
 
-    public ChatboxEmoteFont()
+    private readonly Func<float> _scale;
+    private float _builtScale;
+    private float _pendingScale;
+    private DateTime _pendingSince;
+
+    private static readonly TimeSpan RebuildDelay = TimeSpan.FromMilliseconds(300);
+
+    public ChatboxEmoteFont(Func<float> scale)
     {
+        _scale = scale;
+        _builtScale = ClampScale(scale());
+        _pendingScale = _builtScale;
+
         _atlas = Service.PluginInterface.UiBuilder.CreateFontAtlas(
             FontAtlasAutoRebuildMode.Async,
             true,
@@ -28,9 +44,10 @@ public sealed class ChatboxEmoteFont : IDisposable
 
         _handle = _atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
         {
-            var font = tk.AddDalamudDefaultFont(-1);
-            MergeRtlFont(tk, font);
-            var box = (int)MathF.Ceiling(Service.PluginInterface.UiBuilder.FontDefaultSizePx * tk.Scale);
+            var sizePx = Service.PluginInterface.UiBuilder.FontDefaultSizePx * _builtScale;
+            var font = tk.AddDalamudDefaultFont(sizePx);
+            MergeRtlFont(tk, font, sizePx);
+            var box = (int)MathF.Ceiling(sizePx * tk.Scale);
             if (box < 1) box = 1;
 
             for (var i = 0; i < PoolSize; i++)
@@ -44,11 +61,62 @@ public sealed class ChatboxEmoteFont : IDisposable
                     new Vector2(0, box * 0.1f));
             }
         }));
+
+        _header1 = ScaledHandle(1.5f);
+        _header2 = ScaledHandle(1.25f);
+        _subtext = ScaledHandle(0.8f);
+
+        _mono = _atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
+            tk.AddDalamudAssetFont(DalamudAsset.InconsolataRegular, new SafeFontConfig
+            {
+                SizePx = Service.PluginInterface.UiBuilder.FontDefaultSizePx * _builtScale,
+            })));
+    }
+
+    private IFontHandle ScaledHandle(float factor) =>
+        _atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
+        {
+            var sizePx = Service.PluginInterface.UiBuilder.FontDefaultSizePx * _builtScale * factor;
+            var font = tk.AddDalamudDefaultFont(sizePx);
+            MergeRtlFont(tk, font, sizePx);
+        }));
+
+    public IDisposable? PushStyle(TextStyle style)
+    {
+        var handle = (style & ChatboxMarkdown.Monospace) != 0 ? _mono
+            : (style & TextStyle.Header1) != 0 ? _header1
+            : (style & TextStyle.Header2) != 0 ? _header2
+            : (style & TextStyle.Subtext) != 0 ? _subtext
+            : null;
+
+        return handle is { Available: true } ? handle.Push() : null;
     }
 
     private static readonly string[] RtlFontFiles = { "segoeui.ttf", "tahoma.ttf", "arial.ttf" };
 
-    private static void MergeRtlFont(IFontAtlasBuildToolkitPreBuild tk, ImFontPtr font)
+    public const float MinScale = 0.7f;
+    public const float MaxScale = 2f;
+
+    private static float ClampScale(float scale) => Math.Clamp(scale, MinScale, MaxScale);
+
+    public void SyncScale()
+    {
+        var scale = ClampScale(_scale());
+
+        if (scale != _pendingScale)
+        {
+            _pendingScale = scale;
+            _pendingSince = DateTime.UtcNow;
+            return;
+        }
+
+        if (scale == _builtScale || DateTime.UtcNow - _pendingSince < RebuildDelay) return;
+
+        _builtScale = scale;
+        _ = _atlas.BuildFontsAsync();
+    }
+
+    private static void MergeRtlFont(IFontAtlasBuildToolkitPreBuild tk, ImFontPtr font, float sizePx)
     {
         var directory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
 
@@ -61,7 +129,7 @@ public sealed class ChatboxEmoteFont : IDisposable
             {
                 tk.AddFontFromFile(path, new SafeFontConfig
                 {
-                    SizePx = Service.PluginInterface.UiBuilder.FontDefaultSizePx,
+                    SizePx = sizePx,
                     GlyphRanges = ChatboxRtlText.GlyphRanges,
                     MergeFont = font,
                 });
@@ -132,6 +200,10 @@ public sealed class ChatboxEmoteFont : IDisposable
 
     public void Dispose()
     {
+        _mono.Dispose();
+        _header1.Dispose();
+        _header2.Dispose();
+        _subtext.Dispose();
         _handle.Dispose();
         _atlas.Dispose();
     }

@@ -1,3 +1,4 @@
+using Cordi.Core;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -12,6 +13,8 @@ namespace Cordi.Services.Chatbox;
 
 public sealed partial class ChatboxMessageStore : IDisposable
 {
+    private static CordiLogService Log => CordiPlugin.Plugin.LogService;
+
     private const int FlushIntervalMs = 750;
 
     private static readonly JsonSerializerOptions Json = new() { IncludeFields = false };
@@ -261,7 +264,7 @@ public sealed partial class ChatboxMessageStore : IDisposable
             catch (Exception ex)
             {
                 batch.Clear();
-                Service.Log.Error(ex, "[Chatbox] Message writer loop failed");
+                Log.Error("Chatbox", "Message writer loop failed", ex);
             }
         }
     }

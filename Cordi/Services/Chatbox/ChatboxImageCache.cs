@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Cordi.Core;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -17,6 +18,8 @@ namespace Cordi.Services.Chatbox;
 
 public sealed class ChatboxImageCache : IDisposable
 {
+    private static CordiLogService Log => CordiPlugin.Plugin.LogService;
+
     private const int DisposeDelayFrames = 4;
     private const int MaxImageBytes = 16 * 1024 * 1024;
 
@@ -123,7 +126,7 @@ public sealed class ChatboxImageCache : IDisposable
             if (!_graveyard.TryDequeue(out pending)) break;
 
             try { pending.Wrap.Dispose(); }
-            catch (Exception ex) { Service.Log.Debug($"[Chatbox] Texture dispose failed: {ex.Message}"); }
+            catch (Exception ex) { Log.Debug("Chatbox", $"Texture dispose failed: {ex.Message}"); }
         }
 
         if (frame % 60 == 0) EvictIdleAnimations(frame);
@@ -246,7 +249,7 @@ public sealed class ChatboxImageCache : IDisposable
         }
         catch (Exception ex)
         {
-            Service.Log.Debug($"[Chatbox] Attachment refresh failed for {url}: {ex.Message}");
+            Log.Debug("Chatbox", $"Attachment refresh failed for {url}: {ex.Message}");
             return null;
         }
     }
@@ -318,7 +321,7 @@ public sealed class ChatboxImageCache : IDisposable
             }
             catch (Exception ex)
             {
-                Service.Log.Debug($"[Chatbox] Animated GIF decode failed, falling back to static: {ex.Message}");
+                Log.Debug("Chatbox", $"Animated GIF decode failed, falling back to static: {ex.Message}");
             }
         }
 
@@ -339,7 +342,7 @@ public sealed class ChatboxImageCache : IDisposable
         }
         catch (Exception ex)
         {
-            Service.Log.Debug($"[Chatbox] Image download failed for {url}: {ex.Message}");
+            Log.Debug("Chatbox", $"Image download failed for {url}: {ex.Message}");
             return null;
         }
     }
@@ -390,6 +393,8 @@ public sealed class ChatboxImageCache : IDisposable
         command.Parameters.AddWithValue("$url", url);
         command.ExecuteNonQuery();
     }
+
+    public byte[]? StoredBytes(string url) => _disposed ? null : ReadBlob(url);
 
     public void Seed(string url, byte[] bytes)
     {
@@ -529,7 +534,7 @@ public sealed class ChatboxImageCache : IDisposable
         }
         catch (Exception ex)
         {
-            Service.Log.Debug($"[Chatbox] Legacy image cache cleanup failed: {ex.Message}");
+            Log.Debug("Chatbox", $"Legacy image cache cleanup failed: {ex.Message}");
             return 0;
         }
     }
@@ -544,7 +549,7 @@ public sealed class ChatboxImageCache : IDisposable
         foreach (var wrap in _textures.Values)
         {
             try { wrap.Dispose(); }
-            catch (Exception ex) { Service.Log.Debug($"[Chatbox] Texture dispose failed: {ex.Message}"); }
+            catch (Exception ex) { Log.Debug("Chatbox", $"Texture dispose failed: {ex.Message}"); }
         }
 
         _textures.Clear();
@@ -554,7 +559,7 @@ public sealed class ChatboxImageCache : IDisposable
         while (_graveyard.TryDequeue(out var pending))
         {
             try { pending.Wrap.Dispose(); }
-            catch (Exception ex) { Service.Log.Debug($"[Chatbox] Texture dispose failed: {ex.Message}"); }
+            catch (Exception ex) { Log.Debug("Chatbox", $"Texture dispose failed: {ex.Message}"); }
         }
 
         _fetch.Dispose();

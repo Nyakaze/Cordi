@@ -1,3 +1,4 @@
+using Cordi.Core;
 using System;
 using System.Collections.Concurrent;
 using System.Threading;
@@ -7,6 +8,8 @@ namespace Cordi.Services.Chatbox;
 
 public sealed class ChatboxFetchQueue : IDisposable
 {
+    private static CordiLogService Log => CordiPlugin.Plugin.LogService;
+
     private readonly ConcurrentDictionary<string, byte> _inFlight = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTime> _failures = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate;
@@ -59,7 +62,7 @@ public sealed class ChatboxFetchQueue : IDisposable
         catch (Exception ex)
         {
             _failures[url] = DateTime.UtcNow;
-            Service.Log.Debug($"[Chatbox] {_label} failed for {url}: {ex.Message}");
+            Log.Debug("Chatbox", $"{_label} failed for {url}: {ex.Message}");
         }
         finally
         {

@@ -66,9 +66,12 @@ public sealed partial class ChatboxSurface
 
     private void DrawInputBarContent(ChatboxChannelState channel)
     {
+        SwitchDraft(channel.Id);
+
         if (_replyTarget != null && Config.EnableReplies) DrawReplyStrip();
 
         OfferUploadDrop();
+        DrainLoadedUploads();
 
         if (!Chatbox.CanSend(channel))
         {
@@ -122,16 +125,24 @@ public sealed partial class ChatboxSurface
         var typed = _input;
 
         _theme.PushInputScope();
-        var submitted = ImGui.InputTextWithHint(
-            "##chatbox-input",
-            InputHint(channel.Config.Name),
-            ref _input,
-            ChatboxConfig.InputBufferLength,
-            ImGuiInputTextFlags.EnterReturnsTrue
-            | ImGuiInputTextFlags.CallbackAlways
-            | ImGuiInputTextFlags.CallbackCompletion
-            | ImGuiInputTextFlags.CallbackHistory,
-            _inputCallback);
+        var inputTextColor = ImGui.ColorConvertU32ToFloat4(ImGui.GetColorU32(ImGuiCol.Text));
+        var formatting = FormattingInput;
+        bool submitted;
+
+        using (ImRaii.PushColor(ImGuiCol.Text, Vector4.Zero, formatting))
+        {
+            submitted = ImGui.InputTextWithHint(
+                "##chatbox-input",
+                InputHint(channel.Config.Name),
+                ref _input,
+                ChatboxConfig.InputBufferLength,
+                ImGuiInputTextFlags.EnterReturnsTrue
+                | ImGuiInputTextFlags.CallbackAlways
+                | ImGuiInputTextFlags.CallbackCompletion
+                | ImGuiInputTextFlags.CallbackHistory,
+                _inputCallback);
+        }
+
         _theme.PopInputScope();
 
         var inputMin = ImGui.GetItemRectMin();
@@ -150,7 +161,9 @@ public sealed partial class ChatboxSurface
         _inputMin = inputMin;
         _inputWidth = ImGui.GetItemRectSize().X;
 
+        if (formatting) DrawInputFormatting(inputMin, inputMax, inputActive, inputTextColor);
         DrawInlineEmotes(inputMin, inputMax);
+        DrawFormatToolbar(inputMin, inputMax, inputActive);
         DrawOutgoingMarker(inputMin, inputMax);
 
         if (submitted && _autocomplete.HasMatches)
@@ -642,6 +655,12 @@ public sealed partial class ChatboxSurface
             return 0;
         }
 
+        if (HandleFormatting(data))
+        {
+            TrackSelection(data);
+            return 0;
+        }
+
         if (_clearSelection)
         {
             _clearSelection = false;
@@ -662,6 +681,7 @@ public sealed partial class ChatboxSurface
         }
 
         _autocomplete.Update(data.BufTextSpan, data.CursorPos);
+        TrackSelection(data);
 
         return 0;
     }

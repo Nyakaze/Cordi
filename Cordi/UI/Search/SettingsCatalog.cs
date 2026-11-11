@@ -113,7 +113,8 @@ public static class SettingsCatalog
             ("", "Background Opacity", "transparency alpha"),
             ("", "Hide Game Chat", "game chat log"),
             ("", "Keep Focus after Send", "input focus"),
-            ("", "Split long Messages", "character limit truncate 480"));
+            ("", "Keep a Draft per Channel", "input draft unsent text switch"),
+            ("", "Split long Messages", "character limit truncate 450"));
 
         Page(index, PageIds.ChatboxChannels, "Channels", FontAwesomeIcon.Hashtag,
             ("", "Channels", "add channel game chat reorder drag"),
@@ -145,6 +146,7 @@ public static class SettingsCatalog
             ("", "Lodestone Portraits for Game Chat", "lodestone portrait avatar"),
             ("", "Group consecutive Messages", "compact grouping"),
             ("", "Grouping Window", "compact grouping seconds"),
+            ("", "Text Size", "font size scale bigger smaller"),
             ("", "Message Spacing", "layout density"),
             ("", "Line Spacing", "layout density"),
             ("", "Timestamps", "time clock"),
@@ -186,6 +188,8 @@ public static class SettingsCatalog
             ("", "Render Discord Custom Emotes", "guild emote"),
             ("", "Render Unicode Emoji as Images", "twemoji"),
             ("", "Render Shortcodes", "emoji shortcode"),
+            ("", "Discord Formatting", "markdown bold italic underline strikethrough code spoiler quote header"),
+            ("", "Formatting Toolbar", "markdown selection bold italic buttons"),
             ("", "Resolve Guild Emotes by Name", "guild emote"),
             ("", "Jumbo Emotes when Message is Emote-only", "big emote"),
             ("", "Emote Scale", "emote size"),

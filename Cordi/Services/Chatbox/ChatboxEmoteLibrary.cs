@@ -1,3 +1,4 @@
+using Cordi.Core;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -23,6 +24,8 @@ public sealed class ChatboxSeenEmote
 
 public sealed class ChatboxEmoteLibrary
 {
+    private static CordiLogService Log => CordiPlugin.Plugin.LogService;
+
     private const long TouchIntervalSeconds = 3600;
 
     private static readonly Regex EmoteUrl = new(
@@ -212,7 +215,7 @@ public sealed class ChatboxEmoteLibrary
         }
         catch (Exception ex)
         {
-            Service.Log.Warning($"[Chatbox] Emote backfill failed: {ex.Message}");
+            Log.Warning("Chatbox", $"Emote backfill failed: {ex.Message}");
         }
     }
 
@@ -242,7 +245,7 @@ public sealed class ChatboxEmoteLibrary
         }
         catch (Exception ex)
         {
-            Service.Log.Warning($"[Chatbox] Emote owner backfill failed: {ex.Message}");
+            Log.Warning("Chatbox", $"Emote owner backfill failed: {ex.Message}");
         }
     }
 

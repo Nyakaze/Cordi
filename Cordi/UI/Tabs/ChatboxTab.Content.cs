@@ -32,6 +32,18 @@ public partial class ChatboxTab
                 innerWidth, () => Cfg.RenderShortcodes, v => Cfg.RenderShortcodes = v);
 
             DrawToggleRow(
+                "chatbox-render-markdown", FontAwesomeIcon.Bold,
+                "Discord Formatting",
+                "Shows **bold**, *italic*, __underline__, ~~strikethrough~~, `code`, ||spoilers||, headers, quotes and lists like Discord does, also while typing. Applies to new messages.",
+                innerWidth, () => Cfg.RenderMarkdown, v => Cfg.RenderMarkdown = v);
+
+            DrawToggleRow(
+                "chatbox-format-toolbar", FontAwesomeIcon.Font,
+                "Formatting Toolbar",
+                "Selecting text in the input shows buttons for bold, italic, underline, strikethrough, code and spoiler.",
+                innerWidth, () => Cfg.ShowFormatToolbar, v => Cfg.ShowFormatToolbar = v);
+
+            DrawToggleRow(
                 "chatbox-guild-emotes", FontAwesomeIcon.Search,
                 "Resolve Guild Emotes by Name", "Looks up known server emotes written as :name:.",
                 innerWidth, () => Cfg.RenderGuildEmotesByName, v => Cfg.RenderGuildEmotesByName = v);
