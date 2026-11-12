@@ -55,7 +55,6 @@ internal static class ServiceRegistration
         services.AddSingleton(_ => new ChatMessenger(chatGui, framework, clientState, commandManager)
         {
             MinInterval = TimeSpan.FromSeconds(1.2),
-            MaxLength = 450,
         });
 
         services.AddSingleton<AudioService>();

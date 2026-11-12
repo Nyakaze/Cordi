@@ -9,6 +9,45 @@ namespace Cordi.Services.Chatbox;
 
 public static class ChatboxClipboardImages
 {
+    public static void Write(byte[] bytes, string fallbackText, Action<bool> done)
+    {
+        var thread = new Thread(() =>
+        {
+            var copied = false;
+
+            try
+            {
+                using var source = new MemoryStream(bytes);
+                using var image = System.Drawing.Image.FromStream(source);
+                using var png = new MemoryStream();
+                image.Save(png, ImageFormat.Png);
+
+                var data = new DataObject();
+                data.SetImage(image);
+                data.SetData("PNG", false, png);
+                Clipboard.SetDataObject(data, true);
+                copied = true;
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    Clipboard.SetText(fallbackText);
+                }
+                catch (Exception ex)
+                {
+                    Core.CordiPlugin.Plugin.LogService.Warning("Chatbox", $"Could not copy the image: {ex.Message}");
+                }
+            }
+
+            done(copied);
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+    }
+
     public static IReadOnlyList<ChatboxUpload> Read()
     {
         var uploads = new List<ChatboxUpload>();

@@ -202,11 +202,12 @@ public class ChatboxConfig : IWindowChromeConfig
     public int ReplyExcerptLength { get; set; } = 64;
     public string GameReplyFormat { get; set; } = "@{name} {message}";
 
-    public const int MaxMessageLength = 450;
+    public const int MaxMessageLength = Packets.Handler.Chat.ChatMessenger.MaxMessageLength;
     public const int InputBufferLength = 2048;
 
     public bool KeepFocusAfterSend { get; set; } = true;
     public bool KeepDraftPerChannel { get; set; } = true;
+    public Dictionary<string, string> Drafts { get; set; } = new();
     public bool PlaySoundOnInputFocus { get; set; } = true;
     public bool WarnOnMissingSlash { get; set; } = true;
     public bool SplitLongMessages { get; set; } = true;

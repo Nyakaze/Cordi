@@ -243,7 +243,7 @@ public sealed partial class ChatboxSurface
             _meterChannel = channel.Id;
             _meterUploads = _uploads.Count;
 
-            var expanded = _emoteFont.Expand(_input);
+            var expanded = _fonts.Expand(_input);
             _meterLength = Chatbox.OutgoingLength(channel, expanded, _replyTarget);
             _meterParts = Chatbox.OutgoingParts(channel, expanded, _replyTarget, _uploads.Count);
         }

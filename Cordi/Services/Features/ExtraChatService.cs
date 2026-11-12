@@ -90,7 +90,6 @@ namespace Cordi.Services.Features
                     Guid channelGuid = kvp.Value;
 
                     int extraChatNum = orderIndex + 1;
-                    Service.Log.Info($"ExtraChatNum: {extraChatNum}");
                     if (extraChatNum < 1) extraChatNum = 1;
 
                     string label = "";
@@ -160,7 +159,7 @@ namespace Cordi.Services.Features
             }
             catch (Exception ex)
             {
-                Service.Log.Error(ex, "Failed to sync ExtraChat config");
+                CordiPlugin.Plugin.LogService.Error("ExtraChat", "Failed to sync ExtraChat config", ex);
                 return 0;
             }
         }

@@ -149,7 +149,7 @@ public partial class ChatboxTab
                 "chatbox-text-size", FontAwesomeIcon.TextHeight,
                 "Text Size", "Size of message text and the input, relative to Dalamud's font.",
                 innerWidth,
-                Services.Chatbox.ChatboxEmoteFont.MinScale * 100f, Services.Chatbox.ChatboxEmoteFont.MaxScale * 100f, 5f,
+                Services.Chatbox.ChatboxFonts.MinScale * 100f, Services.Chatbox.ChatboxFonts.MaxScale * 100f, 5f,
                 () => Cfg.TextScale * 100f, v => Cfg.TextScale = v / 100f,
                 suffix: "%");
 

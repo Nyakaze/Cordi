@@ -120,7 +120,7 @@ public sealed partial class ChatboxSurface
             _clearSelection = true;
         }
 
-        using var emoteFont = _emoteFont.Push();
+        using var font = _fonts.Push();
 
         var typed = _input;
 
@@ -414,7 +414,7 @@ public sealed partial class ChatboxSurface
     {
         if (string.IsNullOrWhiteSpace(_input) && _uploads.Count == 0) return;
 
-        var text = _emoteFont.Expand(_input);
+        var text = _fonts.Expand(_input);
 
         var sendType = ChatboxService.IsConversationId(channel.Id)
             ? XivChatType.TellOutgoing
@@ -455,6 +455,8 @@ public sealed partial class ChatboxSurface
         _pendingToken = null;
         _replyTarget = null;
         _input = string.Empty;
+
+        if (Config.KeepDraftPerChannel && Config.Drafts.ContainsKey(channelId)) PersistDraft(channelId, string.Empty);
 
         if (Config.KeepFocusAfterSend)
         {
@@ -577,7 +579,7 @@ public sealed partial class ChatboxSurface
 
         var slots = 0;
         foreach (var c in _input)
-            if (ChatboxEmoteFont.IsSlot(c)) slots++;
+            if (ChatboxFonts.IsSlot(c)) slots++;
 
         if (slots == 0) return;
 
@@ -593,7 +595,7 @@ public sealed partial class ChatboxSurface
 
         for (var i = 0; i < _input.Length; i++)
         {
-            if (!_emoteFont.TryResolve(_input[i], out _, out var url)) continue;
+            if (!_fonts.TryResolve(_input[i], out _, out var url)) continue;
             if (string.IsNullOrEmpty(url)) continue;
 
             var offset = i == 0 ? 0f : ImGui.CalcTextSize(_input[..i]).X;
@@ -614,9 +616,9 @@ public sealed partial class ChatboxSurface
 
     private string SlotFor(string token, string? url)
     {
-        if (string.IsNullOrEmpty(url) || !_emoteFont.Available) return token;
+        if (string.IsNullOrEmpty(url) || !_fonts.Available) return token;
 
-        return _emoteFont.Reserve(token, url).ToString();
+        return _fonts.Reserve(token, url).ToString();
     }
 
     private unsafe int InputCallback(ImGuiInputTextCallbackDataPtr data)

@@ -8,7 +8,7 @@ using Dalamud.Interface.ManagedFontAtlas;
 
 namespace Cordi.Services.Chatbox;
 
-public sealed class ChatboxEmoteFont : IDisposable
+public sealed class ChatboxFonts : IDisposable
 {
     public const char PoolStart = (char)0xE900;
     public const int PoolSize = 64;
@@ -31,7 +31,7 @@ public sealed class ChatboxEmoteFont : IDisposable
 
     private static readonly TimeSpan RebuildDelay = TimeSpan.FromMilliseconds(300);
 
-    public ChatboxEmoteFont(Func<float> scale)
+    public ChatboxFonts(Func<float> scale)
     {
         _scale = scale;
         _builtScale = ClampScale(scale());
@@ -40,7 +40,7 @@ public sealed class ChatboxEmoteFont : IDisposable
         _atlas = Service.PluginInterface.UiBuilder.CreateFontAtlas(
             FontAtlasAutoRebuildMode.Async,
             true,
-            "Cordi.ChatboxEmotes");
+            "Cordi.Chatbox");
 
         _handle = _atlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
         {

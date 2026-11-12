@@ -104,7 +104,8 @@ public sealed partial class ChatboxService
                 RawContent = raw,
                 Source = message.Message,
                 SourcePayload = EncodeSource(message.Message),
-                Segments = segments,
+                PlainSegments = segments,
+                Segments = Markdown(segments),
                 MentionsMe = mentionsMe,
                 IsSelf = isSelf,
                 TellTarget = message.ChatType == XivChatType.TellOutgoing
@@ -158,7 +159,7 @@ public sealed partial class ChatboxService
             var p = _parser.Parse(content?.TextValue ?? string.Empty, resolver);
             onlyEmotes = p.OnlyEmotes;
             mentionsMe = p.MentionsMe;
-            return Markdown(p.Segments);
+            return p.Segments;
         }
 
         var segments = new List<ContentSegment>();
@@ -338,11 +339,11 @@ public sealed partial class ChatboxService
             var p = _parser.Parse(content.TextValue, resolver);
             onlyEmotes = p.OnlyEmotes;
             mentionsMe = p.MentionsMe;
-            return Markdown(p.Segments);
+            return p.Segments;
         }
 
         onlyEmotes = segments.All(s => s.Kind == SegmentKind.Emote);
-        return Markdown(segments);
+        return segments;
     }
 
     public void PostSystemMessage(string channelId, string text)

@@ -52,7 +52,8 @@ public sealed partial class ChatboxSurface
                 Config.CollapseRepeats,
                 Config.CollapseWindowSeconds,
                 Config.EnableReplies,
-                _emoteFont.Available,
+                Config.RenderMarkdown,
+                _fonts.Available,
                 TranslationMetricsKey()));
 
         if (key != _rowMetricsKey || dividerSeq != _metricsDividerSeq)

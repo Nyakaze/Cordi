@@ -34,8 +34,12 @@ public partial class ChatboxTab
             DrawToggleRow(
                 "chatbox-render-markdown", FontAwesomeIcon.Bold,
                 "Discord Formatting",
-                "Shows **bold**, *italic*, __underline__, ~~strikethrough~~, `code`, ||spoilers||, headers, quotes and lists like Discord does, also while typing. Applies to new messages.",
-                innerWidth, () => Cfg.RenderMarkdown, v => Cfg.RenderMarkdown = v);
+                "Shows **bold**, *italic*, __underline__, ~~strikethrough~~, `code`, ||spoilers||, headers, quotes and lists like Discord does, also while typing.",
+                innerWidth, () => Cfg.RenderMarkdown, v =>
+                {
+                    Cfg.RenderMarkdown = v;
+                    plugin.Chatbox.RefreshFormatting();
+                });
 
             DrawToggleRow(
                 "chatbox-format-toolbar", FontAwesomeIcon.Font,

@@ -24,8 +24,28 @@ public sealed partial class ChatboxService
 
     private readonly record struct UploadTarget(ulong? ChannelId, XivChatType Type, string? Correspondent);
 
-    private IReadOnlyList<ContentSegment> Markdown(IReadOnlyList<ContentSegment> segments) =>
-        Config.RenderMarkdown ? ChatboxMarkdown.Apply(segments) : segments;
+    private IReadOnlyList<ContentSegment> Markdown(IReadOnlyList<ContentSegment> segments)
+    {
+        foreach (var segment in segments)
+            segment.Style = TextStyle.None;
+
+        return Config.RenderMarkdown ? ChatboxMarkdown.Apply(segments) : segments;
+    }
+
+    public void RefreshFormatting()
+    {
+        var buffer = new List<ChatboxMessage>();
+
+        foreach (var channel in Channels)
+        {
+            channel.SnapshotInto(buffer);
+
+            foreach (var message in buffer)
+            {
+                if (message.PlainSegments != null) message.Segments = Markdown(message.PlainSegments);
+            }
+        }
+    }
 
     public static bool IsUploadFile(string fileName) =>
         UploadExtensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);

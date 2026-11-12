@@ -99,6 +99,7 @@ public sealed class ChatboxMessage
     public byte[]? SourcePayload { get; set; }
     public SeString? Source { get; set; }
     public IReadOnlyList<ContentSegment> Segments { get; set; } = Array.Empty<ContentSegment>();
+    public IReadOnlyList<ContentSegment>? PlainSegments { get; set; }
     public IReadOnlyList<string> Attachments { get; init; } = Array.Empty<string>();
 
     public bool MentionsMe { get; set; }

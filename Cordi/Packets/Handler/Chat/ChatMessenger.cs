@@ -22,7 +22,9 @@ public class ChatMessenger : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public TimeSpan MinInterval { get; init; } = TimeSpan.FromSeconds(1.0);
-    public int MaxLength { get; init; } = 450;
+    public const int MaxMessageLength = 450;
+
+    public int MaxLength { get; init; } = MaxMessageLength;
     public int MaxPending { get; init; } = 50;
 
     private long _pending;
