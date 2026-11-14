@@ -181,6 +181,12 @@ public class PeeperPanel
                 if (_theme.MenuItem("Adventure Plate") && RevealPeeper(peeper) is { } toPlate)
                     OpenAdventurePlate(toPlate.GameObjectId);
 
+                var profile = Domain.Player.FromNameWorld(peeper.Name, peeper.World);
+                if (PlayerProfiles.FFLogsUrl(profile) is { } fflogs && _theme.MenuItem("Open on FFLogs"))
+                    Dalamud.Utility.Util.OpenLink(fflogs);
+                if (_theme.MenuItem("Open on Tomestone"))
+                    PlayerProfiles.OpenTomestone(profile);
+
                 ImGui.Separator();
                 var isBlacklisted = config.Blacklist.Exists(x => x.Name == peeper.Name && x.World == peeper.World);
                 if (!isBlacklisted && _theme.MenuItem("Blacklist"))
@@ -193,6 +199,7 @@ public class PeeperPanel
                         DisableDiscord = true,
                     });
                     _config.Save();
+                    CordiPlugin.Plugin.GameBlacklist.Add(peeper.Name, peeper.World);
                 }
             }
         }

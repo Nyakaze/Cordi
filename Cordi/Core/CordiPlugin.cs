@@ -55,6 +55,7 @@ public class CordiPlugin : IDalamudPlugin
     public DiscordHandler Discord { get; set; }
     public LodestoneService Lodestone { get; private set; }
     public TomestoneService Tomestone { get; private set; }
+    public GameBlacklistService GameBlacklist { get; private set; }
     public DiscordWebhookService Webhook { get; private set; }
     public DiscordEmbedFactory EmbedFactory { get; private set; }
     public AdvertisementFilterService AdvertisementFilterService { get; private set; }
@@ -155,6 +156,7 @@ public class CordiPlugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi += ToggleConfigUI;
         Lodestone = _provider.GetRequiredService<LodestoneService>();
         Tomestone = _provider.GetRequiredService<TomestoneService>();
+        GameBlacklist = _provider.GetRequiredService<GameBlacklistService>();
         Webhook = _provider.GetRequiredService<DiscordWebhookService>();
         AdvertisementFilterService = _provider.GetRequiredService<AdvertisementFilterService>();
         Discord = _provider.GetRequiredService<DiscordHandler>();

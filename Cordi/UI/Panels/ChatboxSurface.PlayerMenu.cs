@@ -1,6 +1,7 @@
 using System;
 using Cordi.Domain;
 using Cordi.Services.Chatbox;
+using Cordi.Services.Features;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text;
 using Dalamud.Interface;
@@ -31,6 +32,10 @@ public sealed partial class ChatboxSurface
 
             if (ChatboxPlayerActions.CanMute(player) && _theme.MenuItem("Add to Mute List", FontAwesomeIcon.VolumeMute))
                 ChatboxPlayerActions.AddToMuteList(player);
+
+            if (world.Length > 0 && _plugin.GameBlacklist.Available && ChatboxPlayerActions.IsPublicWorld(player)
+                && _theme.MenuItem("Add to Blacklist", FontAwesomeIcon.Ban))
+                _plugin.GameBlacklist.Add(player.Name, world);
         }
 
         if (player.IsNearby)
@@ -53,6 +58,12 @@ public sealed partial class ChatboxSurface
 
         if (_theme.MenuItem("Search on the Lodestone", FontAwesomeIcon.Globe))
             OpenLink($"https://na.finalfantasyxiv.com/lodestone/character/?q={Uri.EscapeDataString(player.Name)}&worldname={Uri.EscapeDataString(world)}");
+
+        if (PlayerProfiles.FFLogsUrl(player) is { } fflogs && _theme.MenuItem("Open on FFLogs", FontAwesomeIcon.ChartBar))
+            OpenLink(fflogs);
+
+        if (_theme.MenuItem("Open on Tomestone", FontAwesomeIcon.Gem))
+            PlayerProfiles.OpenTomestone(player);
     }
 
     private void DrawConversationEntry(Player player, string world)

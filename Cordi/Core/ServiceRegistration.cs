@@ -81,6 +81,7 @@ internal static class ServiceRegistration
         services.AddSingleton<EmoteDiscordNotifier>();
         services.AddSingleton<EmoteLogService>();
         services.AddSingleton<PeeperService>();
+        services.AddSingleton<GameBlacklistService>();
         services.AddSingleton<PartyDiscordNotifier>();
         services.AddSingleton<PartyService>();
 
