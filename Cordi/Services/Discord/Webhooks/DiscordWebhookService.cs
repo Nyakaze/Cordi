@@ -12,7 +12,7 @@ namespace Cordi.Services.Discord.Webhooks;
 
 public sealed class DiscordWebhookService
 {
-    private const string WebhookName = "Cordi Hook";
+    public const string WebhookName = "Cordi Hook";
     private const string LogSource = "Webhook";
 
     private readonly CordiLogService Log;

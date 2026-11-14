@@ -79,7 +79,9 @@ public partial class ChatsTab
                 float gap = theme.Gap(0.5f);
                 float numWidth = theme.Scaled(58f);
                 float deleteWidth = theme.Scaled(UiTheme.ActionButtonSize);
-                float pickerWidth = width - numWidth - deleteWidth - gap * 2f;
+                bool unbound = string.IsNullOrEmpty(connection.DiscordChannelId);
+                float createWidth = unbound ? deleteWidth + gap : 0f;
+                float pickerWidth = width - numWidth - deleteWidth - createWidth - gap * 2f;
                 float dropdownHeight = theme.Scaled(UiTheme.ControlHeight);
 
                 int number = connection.ExtraChatNumber;
@@ -103,9 +105,29 @@ public partial class ChatsTab
                     showLabel: false,
                     width: pickerWidth);
 
+                if (unbound && theme.IconAction(
+                        $"ec-create-{key}",
+                        new Vector2(pos.X + numWidth + pickerWidth + gap * 2f, pos.Y),
+                        FontAwesomeIcon.Plus,
+                        theme.Accent,
+                        "Create a new Discord channel for this ExtraChat channel",
+                        deleteWidth,
+                        dropdownHeight,
+                        restColor: theme.MutedText))
+                {
+                    OpenCreateChannel(key, false, newId =>
+                    {
+                        if (!plugin.Config.Chat.ExtraChatMappings.TryGetValue(key, out var current))
+                            return;
+
+                        current.DiscordChannelId = newId;
+                        plugin.Config.Save();
+                    });
+                }
+
                 if (theme.DeleteAction(
                         $"ec-del-{key}",
-                        new Vector2(pos.X + numWidth + pickerWidth + gap * 2f, pos.Y),
+                        new Vector2(pos.X + numWidth + pickerWidth + createWidth + gap * 2f, pos.Y),
                         "Remove mapping",
                         deleteWidth,
                         dropdownHeight))

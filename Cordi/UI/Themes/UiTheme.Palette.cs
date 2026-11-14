@@ -153,6 +153,7 @@ public sealed partial class UiTheme
     public const int GifIconMinSize = 12;
     public const int GifIconMaxSize = 32;
     public const float ConfirmDialogWidth = 380f;
+    public const float FormDialogWidth = 440f;
     public const int SpotlightDurationMs = 2200;
     public const int SpotlightPulseMs = 700;
     public const float ContextMenuRowHeight = 26f;

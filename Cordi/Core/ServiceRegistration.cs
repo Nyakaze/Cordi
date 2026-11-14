@@ -74,6 +74,7 @@ internal static class ServiceRegistration
         services.AddSingleton<DiscordEventPump>();
         services.AddSingleton<DiscordPresenceWatcher>();
         services.AddSingleton<DiscordSlashCommandService>();
+        services.AddSingleton<DiscordSetupService>();
 
         services.AddSingleton<RememberMeService>();
         services.AddSingleton<ActivityManager>();

@@ -105,7 +105,22 @@ public sealed partial class UiTheme
         string confirmLabel,
         string cancelLabel,
         FontAwesomeIcon icon = FontAwesomeIcon.ExclamationTriangle,
-        Vector4? accent = null)
+        Vector4? accent = null) =>
+        FormDialog(id, title, message, confirmLabel, cancelLabel, icon, accent);
+
+    public UiConfirmResult FormDialog(
+        string id,
+        string title,
+        string message,
+        string confirmLabel,
+        string cancelLabel,
+        FontAwesomeIcon icon = FontAwesomeIcon.ExclamationTriangle,
+        Vector4? accent = null,
+        Action<float>? drawBody = null,
+        bool confirmEnabled = true,
+        bool closeOnConfirm = true,
+        bool close = false,
+        float width = ConfirmDialogWidth)
     {
         if (!ImGui.IsPopupOpen(id)) return UiConfirmResult.None;
 
@@ -113,7 +128,7 @@ public sealed partial class UiTheme
 
         ImGui.SetNextWindowViewport(viewport.ID);
         ImGui.SetNextWindowPos(viewport.WorkPos + viewport.WorkSize * 0.5f, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
-        ImGui.SetNextWindowSize(new Vector2(Scaled(ConfirmDialogWidth), 0f), ImGuiCond.Always);
+        ImGui.SetNextWindowSize(new Vector2(Scaled(width), 0f), ImGuiCond.Always);
 
         using var color = ImRaii.PushColor(ImGuiCol.PopupBg, CardBg)
             .Push(ImGuiCol.Border, WindowBorder)
@@ -154,28 +169,38 @@ public sealed partial class UiTheme
             var bottom = MathF.Max(ImGui.GetCursorScreenPos().Y, origin.Y + glyph);
             ImGui.SetCursorScreenPos(new Vector2(origin.X, bottom));
 
+            if (drawBody != null)
+            {
+                SpacerY(0.4f);
+                drawBody(ImGui.GetContentRegionAvail().X);
+            }
+
             SpacerY(0.4f);
             DividerMark(ImGui.GetContentRegionAvail().X);
 
             var height = Scaled(ControlHeight);
-            var width = MathF.Max(Scaled(110f), (ImGui.GetContentRegionAvail().X - Gap(0.6f)) * 0.5f);
+            var buttonWidth = MathF.Max(Scaled(110f), (ImGui.GetContentRegionAvail().X - Gap(0.6f)) * 0.5f);
 
-            if (SecondaryButton(cancelLabel + "##" + id, new Vector2(width, height)))
+            if (SecondaryButton(cancelLabel + "##" + id, new Vector2(buttonWidth, height)))
                 result = UiConfirmResult.Cancelled;
 
             SameLineGap(0.6f);
 
-            if (PrimaryButton(confirmLabel + "##" + id, new Vector2(width, height)))
-                result = UiConfirmResult.Confirmed;
+            using (ImRaii.Disabled(!confirmEnabled))
+            {
+                if (PrimaryButton(confirmLabel + "##" + id, new Vector2(buttonWidth, height)))
+                    result = UiConfirmResult.Confirmed;
+            }
 
             if (ConfirmKeysArmed(id))
             {
                 if (ImGui.IsKeyPressed(ImGuiKey.Escape, false)) result = UiConfirmResult.Cancelled;
-                if (ImGui.IsKeyPressed(ImGuiKey.Enter, false) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false))
+                if (confirmEnabled && (ImGui.IsKeyPressed(ImGuiKey.Enter, false) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false)))
                     result = UiConfirmResult.Confirmed;
             }
 
-            if (result != UiConfirmResult.None) ImGui.CloseCurrentPopup();
+            if (close || result == UiConfirmResult.Cancelled || (result == UiConfirmResult.Confirmed && closeOnConfirm))
+                ImGui.CloseCurrentPopup();
         }
         finally
         {

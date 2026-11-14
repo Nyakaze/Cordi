@@ -73,6 +73,9 @@ public sealed partial class ConfigWindow : Window, IDisposable
 
         UiTheme.GlobalFontScale = config.Font.GlobalScale;
 
+        if (string.IsNullOrWhiteSpace(config.Discord.BotToken))
+            selectedPageId = PageIds.Settings;
+
         SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(880, 520),

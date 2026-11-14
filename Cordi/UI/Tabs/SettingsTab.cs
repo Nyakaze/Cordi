@@ -4,11 +4,13 @@ using System.Numerics;
 using Cordi.Configuration;
 using Cordi.Core;
 using Cordi.Services;
+using Cordi.Services.Discord;
 using Cordi.UI.Components;
 using Cordi.UI.Themes;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
+using Dalamud.Utility;
 
 namespace Cordi.UI.Tabs;
 
@@ -206,10 +208,23 @@ public class SettingsTab : ConfigTabBase
 
     private void DrawDiscord()
     {
+        var setup = plugin.DiscordSetup;
+
         Card.Draw(
             "bot-token-settings",
             innerWidth =>
             {
+                Row.Draw(
+                    id: "create-bot",
+                    icon: FontAwesomeIcon.Robot,
+                    iconColor: theme.Accent,
+                    title: "Create a bot",
+                    subtitle: "New Application, open Bot, click Reset Token and copy the token",
+                    controlWidth: 140f,
+                    drawControl: (pos, width) => DrawSetupButton("Open Portal##portal", pos, width,
+                        () => Util.OpenLink(DiscordSetupService.PortalUrl)),
+                    rowWidth: innerWidth);
+
                 bool hasToken = !string.IsNullOrWhiteSpace(plugin.Config.Discord.BotToken);
 
                 Row.Draw(
@@ -217,30 +232,34 @@ public class SettingsTab : ConfigTabBase
                     icon: hasToken ? FontAwesomeIcon.Key : FontAwesomeIcon.ExclamationTriangle,
                     iconColor: hasToken ? UiTheme.TileGreen : UiTheme.TileAmber,
                     title: "Bot Token",
-                    subtitle: hasToken ? "Saved, used to connect to Discord" : "Not set, Cordi can't connect to Discord",
+                    subtitle: hasToken ? "Saved, used to connect to Discord" : "Paste it here and click Connect",
                     controlWidth: 380f,
                     drawControl: (pos, width) =>
                     {
                         float gap = theme.Gap(0.7f);
-                        float buttonWidth = theme.Scaled(70f);
+                        float buttonWidth = theme.Scaled(84f);
                         float height = theme.Scaled(UiTheme.ControlHeight);
-                        float tokenWidth = width - buttonWidth * 2f - gap * 2f;
+                        float tokenWidth = width - buttonWidth - gap;
 
                         var flags = _botTokenInputActive ? ImGuiInputTextFlags.None : ImGuiInputTextFlags.Password;
                         theme.TextInput("##bot-token-input", pos, tokenWidth, ref _botToken, 256, "Paste your bot token", flags);
                         _botTokenInputActive = ImGui.IsItemActive();
 
                         ImGui.SetCursorScreenPos(new Vector2(pos.X + tokenWidth + gap, pos.Y));
-                        if (theme.PrimaryButton("Save##bot-token", new Vector2(buttonWidth, height)))
+                        if (setup.IsRunning)
                         {
-                            plugin.Config.Discord.BotToken = _botToken;
-                            plugin.Config.Save();
+                            if (theme.SecondaryButton("Cancel##bot-token", new Vector2(buttonWidth, height)))
+                                setup.Cancel();
+                        }
+                        else
+                        {
+                            using (ImRaii.Disabled(string.IsNullOrWhiteSpace(_botToken)))
+                            {
+                                if (theme.PrimaryButton("Connect##bot-token", new Vector2(buttonWidth, height)))
+                                    setup.Start(_botToken);
+                            }
                         }
                         theme.HoverHandIfItem();
-
-                        ImGui.SetCursorScreenPos(new Vector2(pos.X + tokenWidth + buttonWidth + gap * 2f, pos.Y));
-                        if (theme.SecondaryButton("Reload##bot-token", new Vector2(buttonWidth, height)))
-                            _botToken = plugin.Config.Discord.BotToken ?? string.Empty;
                     },
                     rowWidth: innerWidth);
             },
@@ -248,12 +267,67 @@ public class SettingsTab : ConfigTabBase
             drawTrailing: anchor => theme.HelpPill(
                 "bot-token-help",
                 anchor,
-                "Create an application at discord.com/developers, add a bot to it\n" +
-                "and copy the token from the Bot page.\n" +
+                "Paste the token and click Connect. Cordi turns on the intents,\n" +
+                "adds the bot to your server, creates #cordi and tests everything.\n" +
                 "The token is stored in your local Cordi config and never leaves your machine."));
+
+        if (setup.HasStarted)
+            DrawSetupCard(setup);
 
         DrawTargetUserCard();
     }
+
+    private void DrawSetupCard(DiscordSetupService setup)
+    {
+        Card.Draw(
+            "discord-setup",
+            innerWidth =>
+            {
+                foreach (var step in setup.Steps)
+                {
+                    var action = StepAction(setup, step);
+                    var (icon, color) = StepIcon(step.State);
+
+                    Row.Draw(
+                        id: $"setup-{step.Title}",
+                        icon: icon,
+                        iconColor: color,
+                        title: step.Title,
+                        subtitle: step.Detail.Length > 0 ? step.Detail : step.Hint,
+                        controlWidth: action is null ? 0f : 140f,
+                        drawControl: action is not { } run ? null : (pos, width) =>
+                            DrawSetupButton($"{run.Label}##setup-{step.Title}", pos, width, run.Invoke),
+                        rowWidth: innerWidth);
+                }
+            },
+            label: setup.IsReady ? "Cordi ready" : "Setup");
+    }
+
+    private void DrawSetupButton(string label, Vector2 pos, float width, Action onClick)
+    {
+        ImGui.SetCursorScreenPos(pos);
+        if (theme.SecondaryButton(label, new Vector2(width, theme.Scaled(UiTheme.ControlHeight))))
+            onClick();
+        theme.HoverHandIfItem();
+    }
+
+    private static (string Label, Action Invoke)? StepAction(DiscordSetupService setup, SetupStep step) => step.State switch
+    {
+        SetupStepState.Failed when step == setup.Token => ("Open Portal", () => Util.OpenLink(DiscordSetupService.PortalUrl)),
+        SetupStepState.Failed when step == setup.Intents || step == setup.Connect => ("Bot Page", () => Util.OpenLink(setup.BotPageUrl)),
+        SetupStepState.Waiting or SetupStepState.Failed when step == setup.Invite || step == setup.Test => ("Invite", setup.OpenInvite),
+        SetupStepState.Waiting when step == setup.Owner && setup.SuggestedOwner is not null => ("Use this account", setup.AcceptOwner),
+        _ => null,
+    };
+
+    private (FontAwesomeIcon Icon, Vector4 Color) StepIcon(SetupStepState state) => state switch
+    {
+        SetupStepState.Done => (FontAwesomeIcon.CheckCircle, UiTheme.TileGreen),
+        SetupStepState.Failed => (FontAwesomeIcon.TimesCircle, UiTheme.TileRed),
+        SetupStepState.Waiting => (FontAwesomeIcon.HourglassHalf, UiTheme.TileAmber),
+        SetupStepState.Running => (FontAwesomeIcon.Spinner, theme.Accent),
+        _ => (FontAwesomeIcon.Circle, UiTheme.ColorOffline),
+    };
 
     private void DrawTargetUserCard()
     {

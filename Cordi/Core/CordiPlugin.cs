@@ -80,6 +80,7 @@ public class CordiPlugin : IDalamudPlugin
     public CharacterStore Characters { get; private set; } = null!;
     public LocalPlayerProvider LocalPlayer { get; private set; } = null!;
     public DiscordConnection DiscordConnection { get; private set; } = null!;
+    public DiscordSetupService DiscordSetup { get; private set; } = null!;
     public DiscordEventPump DiscordDispatcher { get; private set; } = null!;
     public DiscordPresenceWatcher PresenceWatcher { get; private set; } = null!;
     public DiscordChannelProjection Channels { get; private set; } = null!;
@@ -185,6 +186,7 @@ public class CordiPlugin : IDalamudPlugin
         Channels = _provider.GetRequiredService<DiscordChannelProjection>();
         Channels.Bind();
         SlashCommandService.Bind();
+        DiscordSetup = _provider.GetRequiredService<DiscordSetupService>();
 
         DiscordSendQueue = _provider.GetRequiredService<DiscordSendQueue>();
         DiscordSendQueue.Start();
@@ -455,10 +457,9 @@ public class CordiPlugin : IDalamudPlugin
         Chatbox?.OnFrameworkUpdate();
         EmoteTitles?.OnFrameworkUpdate();
 
-        // Ctrl+Shift+L toggles hidden Logs tab (edge-triggered, only when config window is open)
-        bool ctrl = Service.KeyState[0x11];   // VK_CONTROL
-        bool shift = Service.KeyState[0x10];  // VK_SHIFT
-        bool l = Service.KeyState[0x4C];      // VK_L
+        bool ctrl = Service.KeyState[0x11];
+        bool shift = Service.KeyState[0x10];
+        bool l = Service.KeyState[0x4C];
         bool comboPressed = ctrl && shift && l && configWindow.IsOpen;
 
         if (comboPressed && !_prevComboPressed)

@@ -64,6 +64,7 @@ public partial class ChatsTab
 
         DrawLinkshellCards(textChannels, forumChannels);
         DrawTellNotificationSection(textChannels);
+        DrawCreateChannelDialog();
     }
 
     private void DrawDefaultChannelRow(IReadOnlyList<DiscordChannel>? textChannels, float rowWidth)
@@ -141,7 +142,7 @@ public partial class ChatsTab
             title: label,
             subtitle: description,
             controlWidth: 282f,
-            drawControl: (pos, width) => DrawMappingControls(chatType, currentId, mapping, hasChannel, isTell, targetChannels, pos, width),
+            drawControl: (pos, width) => DrawMappingControls(chatType, label, currentId, mapping, hasChannel, isTell, targetChannels, pos, width),
             toggleValue: hasChannel && mapping!.EnableAdvertisementFilter,
             onToggle: value =>
             {
@@ -159,6 +160,7 @@ public partial class ChatsTab
 
     private void DrawMappingControls(
         XivChatType chatType,
+        string label,
         string currentId,
         ChannelMapping? mapping,
         bool hasChannel,
@@ -180,24 +182,40 @@ public partial class ChatsTab
             showLabel: false,
             width: pickerWidth);
 
-        bool translate = mapping?.TranslateEmoji ?? true;
-        var color = hasChannel && translate ? UiTheme.TileAmber : theme.MutedText;
+        var actionPos = new Vector2(pos.X + pickerWidth + gap, pos.Y);
 
-        string tooltip = !hasChannel
-            ? "Map a Discord channel first"
-            : translate
-                ? "Emoji translation on — Discord emoji and server emotes become text the game can show"
-                : "Emoji translation off — Discord content is forwarded unchanged";
+        if (!hasChannel || mapping == null)
+        {
+            bool create = theme.IconAction(
+                $"create-{chatType}",
+                actionPos,
+                FontAwesomeIcon.Plus,
+                theme.Accent,
+                isTell ? "Create a new forum channel for this chat type" : "Create a new Discord channel for this chat type",
+                restColor: theme.MutedText);
+
+            if (create)
+                OpenCreateChannel(label, isTell, newId => ApplyMapping(chatType, newId, isTell));
+
+            return;
+        }
+
+        bool translate = mapping.TranslateEmoji;
+        var color = translate ? UiTheme.TileAmber : theme.MutedText;
+
+        string tooltip = translate
+            ? "Emoji translation on — Discord emoji and server emotes become text the game can show"
+            : "Emoji translation off — Discord content is forwarded unchanged";
 
         bool clicked = theme.IconAction(
             $"emoji-{chatType}",
-            new Vector2(pos.X + pickerWidth + gap, pos.Y),
+            actionPos,
             FontAwesomeIcon.Smile,
             color,
             tooltip,
             restColor: color);
 
-        if (!clicked || !hasChannel || mapping == null) return;
+        if (!clicked) return;
 
         mapping.TranslateEmoji = !mapping.TranslateEmoji;
         plugin.Config.Save();
