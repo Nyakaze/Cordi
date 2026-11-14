@@ -77,6 +77,7 @@ public class CordiPlugin : IDalamudPlugin
     public CordiLogService LogService { get; private set; }
     public ICacheRegistry CacheRegistry { get; private set; } = null!;
     public PlayerRegistry Players { get; private set; } = null!;
+    public CharacterStore Characters { get; private set; } = null!;
     public LocalPlayerProvider LocalPlayer { get; private set; } = null!;
     public DiscordConnection DiscordConnection { get; private set; } = null!;
     public DiscordEventPump DiscordDispatcher { get; private set; } = null!;
@@ -148,6 +149,7 @@ public class CordiPlugin : IDalamudPlugin
 
         LogService = _provider.GetRequiredService<CordiLogService>();
         CacheRegistry = _provider.GetRequiredService<ICacheRegistry>();
+        Characters = _provider.GetRequiredService<CharacterStore>();
         Players = _provider.GetRequiredService<PlayerRegistry>();
         Player.Registry = Players;
         LocalPlayer = _provider.GetRequiredService<LocalPlayerProvider>();

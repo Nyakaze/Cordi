@@ -8,7 +8,6 @@ using Cordi.Domain;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
-using Dalamud.Plugin.Services;
 using Cordi.Configuration;
 
 namespace Cordi.Packets.Handler.Chat.ChatTypes;
@@ -16,7 +15,6 @@ namespace Cordi.Packets.Handler.Chat.ChatTypes;
 [ChatType(XivChatType.Debug)]
 public class DebugPacketHandler : IChatHandler
 {
-    static readonly IPluginLog Logger = Service.Log;
     public XivChatType ChatType => XivChatType.Debug;
 
     public async Task<Task> HandleAsync(ChatMessage msg, DiscordHandler discord, CancellationToken ct = default)
@@ -44,59 +42,19 @@ public class DebugPacketHandler : IChatHandler
                 world = parts[1];
             }
 
-            string? avatarUrl = null;
-            if (config.CustomAvatars.TryGetValue($"{name}@{world}", out var url)) avatarUrl = url;
-            else if (config.CustomAvatars.TryGetValue($"{name}@", out url)) avatarUrl = url;
-            else if (config.CustomAvatars.TryGetValue(name, out url)) avatarUrl = url;
-            if (string.IsNullOrEmpty(avatarUrl) && string.IsNullOrEmpty(world))
-            {
-                var fuzzyKey = config.CustomAvatars.Keys.FirstOrDefault(k => k.StartsWith($"{name}@"));
-                if (fuzzyKey != null)
-                {
-                    avatarUrl = config.CustomAvatars[fuzzyKey];
-                    var parts = fuzzyKey.Split('@', 2);
-                    if (parts.Length > 1) world = parts[1];
-                }
-                if (string.IsNullOrEmpty(avatarUrl))
-                {
-                    var lodestone = CordiPlugin.Plugin.Lodestone;
-                    var cachedKey = lodestone.AvatarCacheKeys.FirstOrDefault(k => k.StartsWith($"{name}@"));
-                    if (cachedKey != null && lodestone.TryGetAvatar(cachedKey, out var cachedAvatar))
-                    {
-                        avatarUrl = cachedAvatar;
-                        var parts = cachedKey.Split('@', 2);
-                        if (parts.Length > 1) world = parts[1];
-                    }
-                }
-                if (string.IsNullOrEmpty(avatarUrl))
-                {
-                    var lodestone = CordiPlugin.Plugin.Lodestone;
-                    var cachedKey = lodestone.Ids.Keys.FirstOrDefault(k => k.StartsWith($"{name}@"));
-
-                    if (cachedKey != null)
-                    {
-                        var parts = cachedKey.Split('@', 2);
-                        if (parts.Length > 1)
-                        {
-                            world = parts[1];
-                            avatarUrl = await lodestone.GetAvatarUrlAsync(Player.FromNameWorld(name, world));
-                        }
-                    }
-                }
-            }
+            var sender = Player.FromNameWorld(name, world);
+            if (world.Length == 0 && sender.AvatarUrl == null && CordiPlugin.Plugin.Characters.FindWorld(name) is { } knownWorld)
+                sender = Player.FromNameWorld(name, knownWorld);
 
             if (ulong.TryParse(connection.DiscordChannelId, out var channelId))
             {
                 try
                 {
-                    var sender = Player.FromNameWorld(name, world);
-                    sender.AvatarUrl = avatarUrl;
-
-                    await discord.SendMessage(channelId, content, sender, XivChatType.Debug, avatarUrl: avatarUrl);
+                    await discord.SendMessage(channelId, content, sender, XivChatType.Debug);
                 }
                 catch (System.Exception ex)
                 {
-                    Logger.Error(ex, $"Failed to send ExtraChat message to Discord channel {channelId}");
+                    CordiPlugin.Plugin.LogService.Error("ExtraChat", $"Failed to send ExtraChat message to Discord channel {channelId}", ex);
                 }
             }
         }

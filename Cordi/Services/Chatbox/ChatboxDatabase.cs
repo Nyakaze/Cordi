@@ -43,7 +43,7 @@ public sealed class ChatboxDatabase : IDisposable
 
     public bool Available => !_disposed;
 
-    private static void EnsureNativeLoaded()
+    internal static void EnsureNativeLoaded()
     {
         lock (NativeGate)
         {

@@ -30,27 +30,13 @@ public class RememberMeService : IDisposable
         return FindInList(_config.RememberMe.RememberedPlayers, name, world);
     }
 
-    public RememberedPlayerEntry? FindPlayerByLodestoneId(string lodestoneId)
-    {
-        if (string.IsNullOrWhiteSpace(lodestoneId))
-            return null;
-
-        return _config.RememberMe.RememberedPlayers
-        .FirstOrDefault(p => p.LodestoneId.Equals(lodestoneId, StringComparison.OrdinalIgnoreCase));
-    }
-
-    public void AddOrUpdatePlayer(string name, string world, string? lodestoneId = null, string? notes = null, PlayerGlamour? glamour = null)
+    public void AddOrUpdatePlayer(string name, string world, string? notes = null, PlayerGlamour? glamour = null)
     {
         var existing = FindPlayer(name, world);
 
         if (existing != null)
         {
             existing.LastSeen = DateTime.Now;
-
-            if (!string.IsNullOrWhiteSpace(lodestoneId) && string.IsNullOrWhiteSpace(existing.LodestoneId))
-            {
-                existing.LodestoneId = lodestoneId;
-            }
 
             if (!string.IsNullOrWhiteSpace(notes))
             {
@@ -64,7 +50,7 @@ public class RememberMeService : IDisposable
         }
         else
         {
-            var newEntry = new RememberedPlayerEntry(name, world, lodestoneId ?? string.Empty)
+            var newEntry = new RememberedPlayerEntry(name, world)
             {
                 Notes = notes ?? string.Empty,
                 Glamour = glamour

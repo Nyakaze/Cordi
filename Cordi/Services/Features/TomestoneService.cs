@@ -5,7 +5,6 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Cordi.Core.Caching;
-using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using Cordi.Core;
 using Cordi.Domain;
@@ -26,7 +25,9 @@ public record RaidActivity(
 
 public class TomestoneService : IDisposable
 {
-    private static readonly IPluginLog Logger = Service.Log;
+    private const string LogSource = "Tomestone";
+
+    private readonly CordiLogService Log;
     private readonly LodestoneService _lodestone;
     private readonly HttpClient _httpClient;
     private readonly Cache<string, GearInfo> _gearLevelCache;
@@ -58,8 +59,9 @@ public class TomestoneService : IDisposable
         ["BLU"] = "BlueMage"
     };
 
-    public TomestoneService(ICacheRegistry caches, LodestoneService lodestone)
+    public TomestoneService(ICacheRegistry caches, LodestoneService lodestone, CordiLogService log)
     {
+        Log = log;
         _lodestone = lodestone;
         _gearLevelCache = new Cache<string, GearInfo>("tomestone.gearLevels", caches,
             maxSize: 200, ttl: TimeSpan.FromHours(1));
@@ -76,15 +78,20 @@ public class TomestoneService : IDisposable
 
     public Task InitializeAsync()
     {
-        Logger.Info("TomestoneService initialized (using JSON API for gear levels).");
+        Log.Info(LogSource, "TomestoneService initialized (using JSON API for gear levels).");
         return Task.CompletedTask;
     }
 
 
 
-    public async Task<GearInfo> GetAverageItemLevelAsync(string name, string world, string? classJob = null)
+    public static string Slug(Player player) =>
+        player.Name.ToLowerInvariant().Replace(" ", "-").Replace("'", string.Empty);
+
+    public async Task<GearInfo> GetAverageItemLevelAsync(Player player, string? classJob = null)
     {
-        var key = $"{name}@{world}";
+        var name = player.Name;
+        var world = player.World;
+        var key = player.FullName;
 
         if (_gearLevelCache.TryGet(key, out var cachedLevel))
         {
@@ -93,88 +100,84 @@ public class TomestoneService : IDisposable
 
         try
         {
-            var gearInfo = await GetItemLevelFromTomestoneAsync(name, world, classJob);
+            var gearInfo = await GetItemLevelFromTomestoneAsync(player, classJob);
             if (gearInfo.ItemLevel > 0)
             {
                 _gearLevelCache.Set(key, gearInfo);
-                Logger.Info($"[Tomestone] Got gear level from JSON API for {name}@{world}: {gearInfo.ItemLevel}");
+                Log.Info(LogSource, $"Got gear level from JSON API for {name}@{world}: {gearInfo.ItemLevel}");
                 return gearInfo;
             }
 
-            Logger.Debug($"Tomestone.gg unavailable for {name}@{world}, trying Lodestone");
-            var lodestoneLevel = await _lodestone.GetAverageItemLevelAsync(
-                Player.FromNameWorld(name, world));
+            Log.Debug(LogSource, $"Tomestone.gg unavailable for {name}@{world}, trying Lodestone");
+            var lodestoneLevel = await _lodestone.GetAverageItemLevelAsync(player);
             if (lodestoneLevel > 0)
             {
                 var lodestoneGearInfo = new GearInfo(lodestoneLevel);
                 _gearLevelCache.Set(key, lodestoneGearInfo);
-                Logger.Debug($"Got gear level from Lodestone for {name}@{world}: {lodestoneLevel}");
+                Log.Debug(LogSource, $"Got gear level from Lodestone for {name}@{world}: {lodestoneLevel}");
                 return lodestoneGearInfo;
             }
         }
         catch (Exception ex)
         {
-            Logger.Debug($"Failed to get gear level for {name}@{world}: {ex.Message}");
+            Log.Debug(LogSource, $"Failed to get gear level for {name}@{world}: {ex.Message}");
         }
 
         return new GearInfo(0);
     }
 
-    private async Task<GearInfo> GetItemLevelFromTomestoneAsync(string name, string world, string? classJob)
+    private async Task<GearInfo> GetItemLevelFromTomestoneAsync(Player player, string? classJob)
     {
-        var lodestoneId = _lodestone.PeekLodestoneId(Player.FromNameWorld(name, world));
+        var name = player.Name;
+        var world = player.World;
+        var lodestoneId = player.LodestoneId;
 
         if (string.IsNullOrEmpty(lodestoneId))
         {
-            Logger.Debug($"Cannot fetch from tomestone.gg - no Lodestone ID for {name}@{world}");
+            Log.Debug(LogSource, $"Cannot fetch from tomestone.gg - no Lodestone ID for {name}@{world}");
             return new GearInfo(0);
         }
 
-        // Create character slug (lowercase name with spaces->hyphens, no apostrophes)
-        var slug = name.ToLower().Replace(" ", "-").Replace("'", "");
+        var slug = Slug(player);
 
-        // Construct tomestone.gg JSON API URL
         var url = $"https://tomestone.gg/character-contents/{lodestoneId}/{slug}";
 
-        Logger.Info($"[Tomestone] Fetching JSON: {url}");
+        Log.Info(LogSource, $"Fetching JSON: {url}");
 
         try
         {
             var response = await _httpClient.GetAsync(url);
 
-            Logger.Info($"[Tomestone] Response: {response.StatusCode} for {name}@{world}");
+            Log.Info(LogSource, $"Response: {response.StatusCode} for {name}@{world}");
 
             if (!response.IsSuccessStatusCode)
             {
                 if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
                 {
-                    Logger.Info($"[Tomestone] 404 Not Found - Character {name}@{world} not on tomestone.gg (ID: {lodestoneId})");
+                    Log.Info(LogSource, $"404 Not Found - Character {name}@{world} not on tomestone.gg (ID: {lodestoneId})");
                 }
                 else
                 {
-                    Logger.Warning($"[Tomestone] HTTP {response.StatusCode} for {url}");
+                    Log.Warning(LogSource, $"HTTP {response.StatusCode} for {url}");
                 }
                 return new GearInfo(0);
             }
 
             var json = await response.Content.ReadAsStringAsync();
-            Logger.Info($"[Tomestone] Successfully fetched JSON ({json.Length} bytes) for {name}@{world}");
+            Log.Info(LogSource, $"Successfully fetched JSON ({json.Length} bytes) for {name}@{world}");
 
-            // Parse JSON to get item level for specified class
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
 
             if (root.TryGetProperty("profile", out var profile) && profile.ValueKind != JsonValueKind.Null)
             {
-                // If classJob specified, look in gearSetList
                 if (!string.IsNullOrEmpty(classJob) && profile.TryGetProperty("gearSetList", out var gearSetList) && gearSetList.ValueKind == JsonValueKind.Array)
                 {
-                    // Convert abbreviation to full name (e.g., DRK → DarkKnight)
                     var classJobFullName = ClassJobMapping.TryGetValue(classJob, out var fullName)
                         ? fullName
-                        : classJob; // Fall back to original if not found
+                        : classJob;
 
-                    Logger.Debug($"[Tomestone] Looking for class {classJob} (mapped to: {classJobFullName})");
+                    Log.Debug(LogSource, $"Looking for class {classJob} (mapped to: {classJobFullName})");
 
                     foreach (var gearSet in gearSetList.EnumerateArray())
                     {
@@ -191,24 +194,22 @@ public class TomestoneService : IDisposable
                                     var parts = nameStr.Split(' ');
                                     if (parts.Length > 0 && int.TryParse(parts[0], out var level))
                                     {
-                                        // Extract icon URL if available
                                         string? iconUrl = null;
                                         if (gearSet.TryGetProperty("icon", out var iconField))
                                         {
                                             iconUrl = iconField.GetString();
                                         }
 
-                                        Logger.Info($"[Tomestone] Extracted item level: {level} for {classJobFullName} ({name}@{world})");
+                                        Log.Info(LogSource, $"Extracted item level: {level} for {classJobFullName} ({name}@{world})");
                                         return new GearInfo(level, iconUrl);
                                     }
                                 }
                             }
                         }
                     }
-                    Logger.Debug($"[Tomestone] Could not find {classJobFullName} in gearSetList for {name}@{world}");
+                    Log.Debug(LogSource, $"Could not find {classJobFullName} in gearSetList for {name}@{world}");
                 }
 
-                // Fallback to currently equipped gear if no class specified
                 if (profile.TryGetProperty("gearSetAndAttributes", out var gearSetAndAttributes) && gearSetAndAttributes.ValueKind != JsonValueKind.Null)
                 {
                     if (gearSetAndAttributes.TryGetProperty("gearSet", out var gearSet) && gearSet.ValueKind != JsonValueKind.Null)
@@ -216,52 +217,53 @@ public class TomestoneService : IDisposable
                         if (gearSet.TryGetProperty("itemLevel", out var itemLevel))
                         {
                             var level = itemLevel.GetInt32();
-                            Logger.Info($"[Tomestone] Extracted currently equipped item level: {level} for {name}@{world}");
-                            return new GearInfo(level); // No class icon for fallback
+                            Log.Info(LogSource, $"Extracted currently equipped item level: {level} for {name}@{world}");
+                            return new GearInfo(level);
                         }
                     }
                 }
             }
 
-            Logger.Debug($"[Tomestone] Could not find itemLevel in JSON for {name}@{world}");
+            Log.Debug(LogSource, $"Could not find itemLevel in JSON for {name}@{world}");
             return new GearInfo(0);
         }
         catch (Exception ex)
         {
-            Logger.Debug($"Failed to fetch tomestone.gg JSON for {name}@{world}: {ex.Message}");
+            Log.Debug(LogSource, $"Failed to fetch tomestone.gg JSON for {name}@{world}: {ex.Message}");
             return new GearInfo(0);
         }
     }
 
-    public async Task<RaidActivity> GetRaidActivityAsync(string name, string world, string lodestoneId, string slug)
+    public async Task<RaidActivity> GetRaidActivityAsync(Player player)
     {
-        var key = $"{name}@{world}";
+        var name = player.Name;
+        var world = player.World;
+        var key = player.FullName;
+        var lodestoneId = player.LodestoneId;
+        var slug = Slug(player);
         var expansion = "dawntrail";
         var league = "all";
         var zone = "aac-heavyweight-savage";
 
-        // Check cache first
         if (_raidActivityCache.TryGet(key, out var cachedActivity))
         {
-            Logger.Debug($"[Tomestone] Using cached raid activity for {name}@{world}");
+            Log.Debug(LogSource, $"Using cached raid activity for {name}@{world}");
             return cachedActivity;
         }
 
         try
         {
-            // Aggregate raid data across all pages
             var raidData = new Dictionary<string, (double? bestPercent, int clearCount)>();
             const int maxPages = 50;
             int currentPage = 1;
 
             while (currentPage <= maxPages)
             {
-                // Build URL - page 1 has no page param, page 2+ includes &page=X
                 var url = currentPage == 1
                     ? $"https://tomestone.gg/character-contents/{lodestoneId}/{slug}/activity?category=raids&expansion={expansion}&league={league}&zone={zone}"
                     : $"https://tomestone.gg/character-contents/{lodestoneId}/{slug}/activity?category=raids&expansion={expansion}&league={league}&page={currentPage}&zone={zone}";
 
-                Logger.Debug($"[Tomestone] Fetching raid activity page {currentPage} for {name}@{world}: {url}");
+                Log.Debug(LogSource, $"Fetching raid activity page {currentPage} for {name}@{world}: {url}");
 
                 var response = await _httpClient.GetAsync(url);
 
@@ -269,11 +271,11 @@ public class TomestoneService : IDisposable
                 {
                     if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
                     {
-                        Logger.Debug($"[Tomestone] No raid activity found for {name}@{world}");
+                        Log.Debug(LogSource, $"No raid activity found for {name}@{world}");
                     }
                     else
                     {
-                        Logger.Warning($"[Tomestone] HTTP {response.StatusCode} for raid activity: {url}");
+                        Log.Warning(LogSource, $"HTTP {response.StatusCode} for raid activity: {url}");
                     }
                     break;
                 }
@@ -289,19 +291,18 @@ public class TomestoneService : IDisposable
                     var contentType = response.Content.Headers.ContentType?.MediaType;
                     if (contentType == "text/html")
                     {
-                        Logger.Debug($"[Tomestone] No raid activity tracked for {name}@{world} (HTML response, character likely not on tomestone.gg)");
+                        Log.Debug(LogSource, $"No raid activity tracked for {name}@{world} (HTML response, character likely not on tomestone.gg)");
                     }
                     else
                     {
                         var preview = json.Length > 500 ? json.Substring(0, 500) : json;
-                        Logger.Warning($"[Tomestone] Unexpected non-JSON response for {name}@{world} (page {currentPage}), Content-Type: {contentType}\nBody preview: {preview}");
+                        Log.Warning(LogSource, $"Unexpected non-JSON response for {name}@{world} (page {currentPage}), Content-Type: {contentType}\nBody preview: {preview}");
                     }
                     break;
                 }
                 using var _doc = document;
                 var root = document.RootElement;
 
-                // Navigate to the data array: activities.activities.activities.paginator.data
                 if (!root.TryGetProperty("activities", out var activities1) || activities1.ValueKind == JsonValueKind.Null ||
                     !activities1.TryGetProperty("activities", out var activities2) || activities2.ValueKind == JsonValueKind.Null ||
                     !activities2.TryGetProperty("activities", out var activities3) || activities3.ValueKind == JsonValueKind.Null ||
@@ -309,17 +310,15 @@ public class TomestoneService : IDisposable
                     !paginator.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array ||
                     data.GetArrayLength() == 0)
                 {
-                    Logger.Debug($"[Tomestone] No more data on page {currentPage}, stopping pagination");
+                    Log.Debug(LogSource, $"No more data on page {currentPage}, stopping pagination");
                     break;
                 }
 
-                // Process each activity
                 foreach (var item in data.EnumerateArray())
                 {
                     if (!item.TryGetProperty("activity", out var activityData) || activityData.ValueKind == JsonValueKind.Null)
                         continue;
 
-                    // Get raid name from encounter.instanceContentLocalizedName
                     if (!activityData.TryGetProperty("encounter", out var encounter) || encounter.ValueKind == JsonValueKind.Null ||
                         !encounter.TryGetProperty("instanceContentLocalizedName", out var raidNameProp) || raidNameProp.ValueKind == JsonValueKind.Null)
                         continue;
@@ -328,7 +327,6 @@ public class TomestoneService : IDisposable
                     if (string.IsNullOrEmpty(raidName))
                         continue;
 
-                    // Initialize raid data if not exists
                     if (!raidData.ContainsKey(raidName))
                     {
                         raidData[raidName] = (null, 0);
@@ -336,7 +334,6 @@ public class TomestoneService : IDisposable
 
                     var currentData = raidData[raidName];
 
-                    // Parse bestPercent (it's a string like "56.61%")
                     if (activityData.TryGetProperty("bestPercent", out var bestPercentProp))
                     {
                         var bestPercentStr = bestPercentProp.GetString();
@@ -353,7 +350,6 @@ public class TomestoneService : IDisposable
                         }
                     }
 
-                    // Get kill count
                     if (activityData.TryGetProperty("killsCount", out var killsCountProp))
                     {
                         var killsCount = killsCountProp.GetInt32();
@@ -363,27 +359,25 @@ public class TomestoneService : IDisposable
                     raidData[raidName] = currentData;
                 }
 
-                Logger.Debug($"[Tomestone] Processed page {currentPage} with {data.GetArrayLength()} activities");
+                Log.Debug(LogSource, $"Processed page {currentPage} with {data.GetArrayLength()} activities");
                 currentPage++;
             }
 
-            // Convert to RaidEncounter list
             var raidEncounters = raidData
                 .Select(kvp => new RaidEncounter(kvp.Key, kvp.Value.bestPercent, kvp.Value.clearCount))
                 .ToList();
 
-            Logger.Info($"[Tomestone] Found {raidEncounters.Count} raids for {name}@{world}");
+            Log.Info(LogSource, $"Found {raidEncounters.Count} raids for {name}@{world}");
 
             var activity = new RaidActivity(raidEncounters);
 
-            // Cache the result
             _raidActivityCache.Set(key, activity);
 
             return activity;
         }
         catch (Exception ex)
         {
-            Logger.Error($"[Tomestone] Failed to get raid activity for {name}@{world}: {ex.Message}");
+            Log.Error(LogSource, $"Failed to get raid activity for {name}@{world}: {ex.Message}");
             return new RaidActivity(Array.Empty<RaidEncounter>());
         }
     }
@@ -392,7 +386,7 @@ public class TomestoneService : IDisposable
     {
         _gearLevelCache.Clear();
         _raidActivityCache.Clear();
-        Logger.Info("Cleared Tomestone cache.");
+        Log.Info(LogSource, "Cleared Tomestone cache.");
     }
 
     public void Dispose()

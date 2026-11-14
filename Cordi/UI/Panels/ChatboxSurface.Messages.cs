@@ -5,6 +5,7 @@ using System.Numerics;
 using Cordi.Configuration;
 using Cordi.Domain;
 using Cordi.Services.Chatbox;
+using Cordi.Services.Features;
 using Cordi.UI.Themes;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text;
@@ -461,7 +462,7 @@ public sealed partial class ChatboxSurface
             if (segment.Kind == SegmentKind.Emote) cache.Request(segment.ImageUrl);
         }
 
-        cache.Request(message.AvatarUrl);
+        cache.Request(AvatarUrlFor(message));
         cache.Request(message.Reply?.AvatarUrl);
     }
 
@@ -716,10 +717,24 @@ public sealed partial class ChatboxSurface
         return $"{(int)delta.TotalDays}d ago";
     }
 
+    private string? AvatarUrlFor(ChatboxMessage message)
+    {
+        if (Config.ShowLodestoneAvatars
+            && message.AuthorWorld.Length > 0
+            && _plugin.Characters.TryGet(message.AuthorName, message.AuthorWorld, out var record)
+            && record.Avatar is { } current)
+            return current;
+
+        return message.AvatarUrl is { } saved && !saved.StartsWith(LodestoneService.FallbackAvatarPrefix, StringComparison.OrdinalIgnoreCase)
+            ? saved
+            : null;
+    }
+
     private void DrawAvatar(ChatboxMessage message, Vector2 origin, float size)
     {
-        var texture = Config.ImageCacheEnabled && !string.IsNullOrEmpty(message.AvatarUrl)
-            ? Chatbox.ImageCache.Get(message.AvatarUrl)
+        var url = AvatarUrlFor(message);
+        var texture = Config.ImageCacheEnabled && url != null
+            ? Chatbox.ImageCache.Get(url)
             : null;
 
         _theme.Avatar(

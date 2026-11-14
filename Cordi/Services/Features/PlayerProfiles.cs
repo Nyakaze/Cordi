@@ -61,8 +61,7 @@ public static class PlayerProfiles
                 return;
             }
 
-            var slug = target.Name.ToLowerInvariant().Replace(" ", "-").Replace("'", string.Empty);
-            Util.OpenLink($"https://tomestone.gg/character/{id}/{slug}");
+            Util.OpenLink($"https://tomestone.gg/character/{id}/{TomestoneService.Slug(target)}");
         });
     }
 }

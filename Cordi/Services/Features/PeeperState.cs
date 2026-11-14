@@ -23,11 +23,7 @@ public sealed class PeeperState : IWatcherAlert
 
     public string World => Player.World;
 
-    public string AvatarUrl
-    {
-        get => Player.AvatarUrl ?? string.Empty;
-        set => Player.AvatarUrl = value;
-    }
+    public string AvatarUrl => Player.AvatarUrl ?? LodestoneService.FallbackAvatar(Player);
 
     public ulong MessageId { get; set; }
 

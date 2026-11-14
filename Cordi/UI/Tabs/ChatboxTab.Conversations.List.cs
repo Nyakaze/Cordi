@@ -435,7 +435,7 @@ public partial class ChatboxTab
 
     private IDalamudTextureWrap? ResolveAvatar(string key, string name, string world)
     {
-        if (plugin.Lodestone.TryGetAvatar(key, out var url) && !string.IsNullOrEmpty(url))
+        if (plugin.Characters.TryGet(name, world, out var record) && record.Avatar is { } url)
             return plugin.Chatbox.ImageCache.Get(url);
 
         RequestAvatar(key, name, world);
@@ -454,7 +454,7 @@ public partial class ChatboxTab
         {
             try
             {
-                await plugin.Lodestone.GetAvatarUrlAsync(Player.FromNameWorld(name, world));
+                await plugin.Lodestone.EnsureAvatarAsync(Player.FromNameWorld(name, world));
             }
             catch (Exception ex)
             {

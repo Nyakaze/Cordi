@@ -5,10 +5,12 @@ namespace Cordi.Domain;
 public sealed class PlayerRegistry
 {
     private readonly Cache<string, Player> _players;
+    private readonly CharacterStore _characters;
 
-    public PlayerRegistry(ICacheRegistry registry)
+    public PlayerRegistry(ICacheRegistry registry, CharacterStore characters)
     {
         _players = new Cache<string, Player>("players", registry, maxSize: 2000);
+        _characters = characters;
     }
 
     public int Count => _players.Count;
@@ -27,6 +29,9 @@ public sealed class PlayerRegistry
         _players.Set(key, candidate);
         return candidate;
     }
+
+    public CharacterRecord RecordFor(string name, string world) =>
+        name.Length == 0 ? new CharacterRecord(name, world) : _characters.For(name, world);
 
     public bool TryGet(string name, string world, out Player player) =>
         _players.TryGet(KeyFor(name, world), out player);

@@ -50,8 +50,8 @@ public class DiscordHandler : IDisposable
         _sender.SendMessage(channelId, message, sender, chatType, correspondentName);
 
     public Task SendMessage(ulong? channelId, string content, Player sender,
-        XivChatType chatType = XivChatType.None, string? correspondentName = null, string? avatarUrl = null) =>
-        _sender.SendMessage(channelId, content, sender, chatType, correspondentName, avatarUrl);
+        XivChatType chatType = XivChatType.None, string? correspondentName = null) =>
+        _sender.SendMessage(channelId, content, sender, chatType, correspondentName);
 
     public Task<ulong> SendWebhookMessage(ulong channelId, string content, Player sender) =>
         _sender.SendWebhookMessage(channelId, content, sender);

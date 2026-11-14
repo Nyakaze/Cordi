@@ -15,7 +15,7 @@ public interface IWatcherAlert
 
     ulong MessageId { get; set; }
 
-    string AvatarUrl { get; set; }
+    string AvatarUrl { get; }
 
     bool AcceptsReaction => true;
 }
@@ -55,7 +55,7 @@ public sealed class WatcherNotifier<TState> where TState : class, IWatcherAlert
     {
         if (!ulong.TryParse(_channelId(), out var channelId)) return;
 
-        state.AvatarUrl = await _lodestone.GetAvatarUrlAsync(state.Player);
+        await _lodestone.EnsureAvatarAsync(state.Player);
 
         var embed = _embed(state, await _lodestone.ResolveLodestoneIdAsync(state.Player));
 

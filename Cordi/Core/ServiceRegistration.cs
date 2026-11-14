@@ -46,6 +46,7 @@ internal static class ServiceRegistration
 
         services.AddSingleton<CordiLogService>();
         services.AddSingleton<ICacheRegistry, CacheRegistry>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CharacterStore>(sp, configDirectory));
         services.AddSingleton<PlayerRegistry>();
         services.AddSingleton<LocalPlayerProvider>();
         services.AddSingleton<NotificationManager>();
@@ -59,7 +60,7 @@ internal static class ServiceRegistration
 
         services.AddSingleton<AudioService>();
         services.AddSingleton<VisibilityService>();
-        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<LodestoneService>(sp, configDirectory));
+        services.AddSingleton<LodestoneService>();
         services.AddSingleton<TomestoneService>();
         services.AddSingleton<DiscordEmbedFactory>();
         services.AddSingleton<DiscordConnection>();

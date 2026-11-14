@@ -19,7 +19,6 @@ public class PartyService : IDisposable
 {
     private readonly Configuration.Configuration _config;
     private readonly CordiLogService Log;
-    private readonly LodestoneService _lodestone;
     private readonly TomestoneService _tomestone;
     private readonly RememberMeService _rememberMe;
     private readonly NotificationManager notificationService;
@@ -31,7 +30,6 @@ public class PartyService : IDisposable
     {
         public int? ItemLevel { get; set; }
         public RaidActivity? RaidActivity { get; set; }
-        public string? LodestoneId { get; set; }
         public DateTime? LastUpdated { get; set; }
     }
     private List<PartyMemberInfo> _partyMembers = new();
@@ -42,7 +40,6 @@ public class PartyService : IDisposable
     public PartyService(
         Configuration.Configuration config,
         CordiLogService log,
-        LodestoneService lodestone,
         TomestoneService tomestone,
         RememberMeService rememberMe,
         NotificationManager notificationService,
@@ -50,7 +47,6 @@ public class PartyService : IDisposable
     {
         _config = config;
         Log = log;
-        _lodestone = lodestone;
         _tomestone = tomestone;
         _rememberMe = rememberMe;
         this.notificationService = notificationService;
@@ -76,7 +72,6 @@ public class PartyService : IDisposable
         var newMembers = new HashSet<ulong>();
         var memberData = new Dictionary<ulong, (string Name, string World, uint JobId)>();
 
-        // 1. Check Standard Party List
         if (partyList.Length > 0 && !partyList.IsAlliance)
         {
             for (int i = 0; i < partyList.Length; i++)
@@ -91,14 +86,11 @@ public class PartyService : IDisposable
             }
         }
 
-        // 2. Check Cross Realm Party if needed
-        // We always check this if we can, to capture members that PartyList might miss in cross-world scenarios
         unsafe
         {
             var crossRealm = InfoProxyCrossRealm.Instance();
             if (crossRealm != null)
             {
-                // Iterate fixed size (8 is max party) as Count is unavailable/unreliable or named differently
                 for (uint i = 0; i < 8; i++)
                 {
                     var member = InfoProxyCrossRealm.GetGroupMember(i);
@@ -109,7 +101,6 @@ public class PartyService : IDisposable
 
                     newMembers.Add(id);
 
-                    // Read name safely byte by byte until null or max 30
                     var nameBytes = new List<byte>();
                     for (int k = 0; k < 30; k++)
                     {
@@ -119,21 +110,16 @@ public class PartyService : IDisposable
                     }
                     var name = System.Text.Encoding.UTF8.GetString(nameBytes.ToArray());
 
-                    // Get World Name from Sheet
                     var worldSheet = Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.World>();
-                    // member->HomeWorld is likely int or uint
-                    // Fix nullable access for GetRow
                     var worldRow = worldSheet?.GetRow((uint)member->HomeWorld);
                     var worldName = worldRow != null ? worldRow.Value.Name.ToString() : "Unknown";
 
                     memberData[id] = (name, worldName, member->ClassJobId);
                 }
-                // Service.Log.Debug($"[PartyService] Checked CrossRealm InfoProxy: found valid members.");
             }
         }
 
 
-        // Exclude Alliance Config Check
         if (_config.Party.ExcludeAlliance && partyList.IsAlliance)
         {
             if (currentPartyMembers.Count > 0) currentPartyMembers.Clear();
@@ -141,9 +127,6 @@ public class PartyService : IDisposable
             return;
         }
 
-        // Service.Log.Debug($"[PartyService] Final Member Count: {newMembers.Count}");
-
-        // 1. Calculate Joins and Leaves
         var joins = new List<(ulong Id, string Name, string World, uint JobId)>();
         foreach (var id in newMembers)
         {
@@ -161,7 +144,6 @@ public class PartyService : IDisposable
                 leaves.Add(id);
         }
 
-        // 2. Update the public list and preserve cached data BEFORE notifications
         var currentList = _partyMembers;
         var newList = new List<PartyMemberInfo>();
         foreach (var id in newMembers)
@@ -196,7 +178,6 @@ public class PartyService : IDisposable
         }
         _partyMembers = newList;
 
-        // 3. Process Notifications AFTER the list is updated
         foreach (var join in joins)
         {
             _ = NotifyJoin(join.Name, join.World, join.JobId, newMembers.Count);
@@ -221,7 +202,6 @@ public class PartyService : IDisposable
             }
         }
 
-        // 4. Final Maintenance
         currentPartyMembers.Clear();
         foreach (var id in newMembers) currentPartyMembers.Add(id);
         UpdateNameCache(memberData);
@@ -251,7 +231,7 @@ public class PartyService : IDisposable
                 var localPlayer = Service.ObjectTable.LocalPlayer;
                 if (localPlayer != null && name == localPlayer.Name.TextValue && (world == "Unknown" || world == localPlayer.HomeWorld.Value.Name.ToString()))
                 {
-                    Service.Log.Debug($"[PartyService] Skipping notification for self: {name}@{world}");
+                    Log.Debug(LogSource, $"Skipping notification for self: {name}@{world}");
                     return;
                 }
             }
@@ -267,7 +247,6 @@ public class PartyService : IDisposable
 
             if (_config.Party.ShowGearLevel && msgId > 0)
             {
-                // Wait up to 10 seconds for data to be fetched
                 var member = _partyMembers.FirstOrDefault(m => m.Name == name && m.World == world);
                 int attempts = 0;
                 while (attempts < 20 && member != null)
@@ -332,7 +311,7 @@ public class PartyService : IDisposable
         }
         catch (Exception ex)
         {
-            Service.Log.Error(ex, "Error in NotifyJoin");
+            Log.Error(LogSource, "Error in NotifyJoin", ex);
         }
     }
 
@@ -353,39 +332,21 @@ public class PartyService : IDisposable
             var classJob = classJobSheet?.GetRow(member.JobId);
             var classJobAbbr = classJob?.Abbreviation.ToString() ?? string.Empty;
 
-            var gearInfo = await _tomestone.GetAverageItemLevelAsync(member.Name, member.World, classJobAbbr);
+            var memberPlayer = Player.FromNameWorld(member.Name, member.World);
+
+            var gearInfo = await _tomestone.GetAverageItemLevelAsync(memberPlayer, classJobAbbr);
             member.ItemLevel = gearInfo.ItemLevel;
             member.LastUpdated = DateTime.Now;
 
-            var memberPlayer = Player.FromNameWorld(member.Name, member.World);
-
             if (_config.Party.ShowSavageProgress)
             {
-                var lodestoneId = _lodestone.PeekLodestoneId(memberPlayer);
-                if (!string.IsNullOrEmpty(lodestoneId))
-                {
-                    member.LodestoneId = lodestoneId;
-                    var slug = member.Name.ToLower().Replace(" ", "-").Replace("'", "");
-                    var raidActivity = await _tomestone.GetRaidActivityAsync(member.Name, member.World, lodestoneId, slug);
-                    member.RaidActivity = raidActivity;
-                }
-                else
-                {
-                    // Mark as empty if we can't find them to stop the wait loop
-                    member.RaidActivity = new RaidActivity(Array.Empty<RaidEncounter>());
-                }
+                member.RaidActivity = memberPlayer.LodestoneId != null
+                    ? await _tomestone.GetRaidActivityAsync(memberPlayer)
+                    : new RaidActivity(Array.Empty<RaidEncounter>());
             }
 
-            if (_config.RememberMe.Enabled)
-            {
-                // Ensure LodestoneId is cached for RememberMe as well
-                if (string.IsNullOrEmpty(member.LodestoneId))
-                    member.LodestoneId = _lodestone.PeekLodestoneId(memberPlayer);
-                if (!string.IsNullOrEmpty(member.LodestoneId))
-                {
-                    _rememberMe.AddOrUpdatePlayer(member.Name, member.World, member.LodestoneId);
-                }
-            }
+            if (_config.RememberMe.Enabled && memberPlayer.LodestoneId != null)
+                _rememberMe.AddOrUpdatePlayer(member.Name, member.World);
         }
         catch (Exception ex)
         {
@@ -422,7 +383,7 @@ public class PartyService : IDisposable
                 var localPlayer = Service.ObjectTable.LocalPlayer;
                 if (localPlayer != null && name == localPlayer.Name.TextValue && (world == "Unknown" || world == localPlayer.HomeWorld.Value.Name.ToString()))
                 {
-                    Service.Log.Debug($"[PartyService] Skipping leave notification for self: {name}@{world}");
+                    Log.Debug(LogSource, $"Skipping leave notification for self: {name}@{world}");
                     return;
                 }
             }

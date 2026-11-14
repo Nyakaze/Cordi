@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Interface.Utility;
 using Dalamud.Bindings.ImGui;
 using Cordi.Core;
@@ -37,7 +38,9 @@ public partial class ChatsTab : ConfigTabBase
 
     private void DrawExistingAvatarsCard(ref bool enabled)
     {
-        var avatars = plugin.Config.Chat.CustomAvatars;
+        var stored = plugin.Characters.CustomAvatars()
+            .ToDictionary(r => r.FullName, r => r.CustomAvatarUrl!, StringComparer.OrdinalIgnoreCase);
+        var avatars = new Dictionary<string, string>(stored, StringComparer.OrdinalIgnoreCase);
         var headers = new[] { "Character", "URL", "Action" };
 
         Action setupCols = () =>
@@ -52,18 +55,24 @@ public partial class ChatsTab : ConfigTabBase
             $"Custom Avatars: {avatars.Count}",
             ref existingAvatarsExpanded,
             avatars,
-            () =>
-            {
-                plugin.Config.Save();
-                // Invalidate all for safety since we don't know exactly which one changed in this generic callback, 
-                // but for avatars it's cheap enough.
-                foreach (var key in avatars.Keys) plugin.Lodestone.InvalidateAvatarCache(key);
-            },
+            () => SaveCustomAvatars(stored, avatars),
             headers,
             setupColumns: setupCols,
             allowAdd: true,
             collapsible: false
         );
+    }
+
+    private void SaveCustomAvatars(Dictionary<string, string> before, Dictionary<string, string> after)
+    {
+        foreach (var key in before.Keys.Where(k => !after.ContainsKey(k)))
+            plugin.Characters.SetCustomAvatar(key, null);
+
+        foreach (var (key, url) in after)
+        {
+            if (!before.TryGetValue(key, out var old) || old != url)
+                plugin.Characters.SetCustomAvatar(key, url);
+        }
     }
 
 }

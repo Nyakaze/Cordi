@@ -1,13 +1,13 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Cordi.Core.Caching;
 using NetStone;
+using NetStone.Model.Parseables.Character;
 using NetStone.Search.Character;
 using NetStone.Model.Parseables.Search.Character;
-using Cordi.Core;
 using Cordi.Domain;
 
 namespace Cordi.Services.Features;
@@ -17,41 +17,21 @@ public class LodestoneService : IDisposable
     private const string LogSource = "Lodestone";
     private const int MaxSearchPages = 10;
 
-    private readonly Configuration.Configuration _config;
+    private static readonly TimeSpan AvatarRefresh = TimeSpan.FromDays(7);
+    private static readonly TimeSpan NotFoundRetry = TimeSpan.FromDays(1);
+
     private readonly CordiLogService Log;
-    private readonly PlayerRegistry _players;
+    private readonly CharacterStore _characters;
     private readonly SemaphoreSlim _initGate = new(1, 1);
-    private readonly Cache<string, string> _avatarCache;
-    private readonly Cache<string, int> _gearLevelCache;
-    private readonly Cache<string, byte> _notFound;
-    private readonly LodestoneIdStore _ids;
+    private readonly ConcurrentDictionary<string, Lazy<Task<LodestoneCharacter?>>> _inFlight = new(StringComparer.OrdinalIgnoreCase);
 
     private LodestoneClient? _lodestone;
 
-    public LodestoneService(
-        Configuration.Configuration config,
-        CordiLogService log,
-        ICacheRegistry caches,
-        PlayerRegistry players,
-        string configDirectory)
+    public LodestoneService(CordiLogService log, CharacterStore characters)
     {
-        _config = config;
         Log = log;
-        _players = players;
-        _avatarCache = new Cache<string, string>("lodestone.avatars", caches,
-            maxSize: 500, ttl: TimeSpan.FromHours(6));
-        _gearLevelCache = new Cache<string, int>("lodestone.gearLevels", caches,
-            maxSize: 200, ttl: TimeSpan.FromHours(1));
-        _notFound = new Cache<string, byte>("lodestone.notFound", caches,
-            maxSize: 500, ttl: TimeSpan.FromHours(1));
-        _ids = new LodestoneIdStore(configDirectory, log);
+        _characters = characters;
     }
-
-    public LodestoneIdStore Ids => _ids;
-
-    public IReadOnlyCollection<string> AvatarCacheKeys => _avatarCache.Keys;
-
-    public bool TryGetAvatar(string key, out string url) => _avatarCache.TryGet(key, out url);
 
     public async Task InitializeAsync()
     {
@@ -63,15 +43,9 @@ public class LodestoneService : IDisposable
         {
             if (_lodestone != null) return;
 
-            var migrating = _config.Lodestone.CharacterIdCache.Count > 0;
-
-            _ids.Load(_config.Lodestone.CharacterIdCache);
-
-            if (migrating) _config.Save();
-
             _lodestone = await LodestoneClient.GetClientAsync();
 
-            Log.Info(LogSource, $"NetStone ready with {_ids.Count} known character ids");
+            Log.Info(LogSource, $"NetStone ready with {_characters.Records.Count(r => r.LodestoneId != null)} known character ids");
         }
         catch (Exception ex)
         {
@@ -83,74 +57,38 @@ public class LodestoneService : IDisposable
         }
     }
 
-    public async Task<string> GetAvatarUrlAsync(Player player)
+    public const string FallbackAvatarPrefix = "https://ui-avatars.com/api/";
+
+    public static string FallbackAvatar(Player player) =>
+        $"{FallbackAvatarPrefix}?name={Uri.EscapeDataString(player.Name)}&background=random";
+
+    public async Task<string> GetAvatarUrlAsync(Player player) =>
+        await EnsureAvatarAsync(player) ?? FallbackAvatar(player);
+
+    public async Task<string?> EnsureAvatarAsync(Player player)
     {
-        if (!string.IsNullOrEmpty(player.AvatarUrl)) return player.AvatarUrl;
+        var record = player.Record;
+        if (record.CustomAvatarUrl != null) return record.CustomAvatarUrl;
+        if (record.AvatarUrl != null && !IsStale(record, AvatarRefresh)) return record.AvatarUrl;
 
-        var key = player.FullName;
+        await FetchAsync(player);
 
-        if (_avatarCache.TryGet(key, out var cached))
-        {
-            player.AvatarUrl = cached;
-            return cached;
-        }
-
-        if (_config.Chat.CustomAvatars.TryGetValue(key, out var custom) && !string.IsNullOrEmpty(custom))
-        {
-            _avatarCache.Set(key, custom);
-            player.AvatarUrl = custom;
-            return custom;
-        }
-
-        var character = await GetCharacterAsync(player);
-
-        if (character?.Avatar != null)
-        {
-            var avatar = character.Avatar.ToString();
-            _avatarCache.Set(key, avatar);
-            player.AvatarUrl = avatar;
-            return avatar;
-        }
-
-        return $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(player.Name)}&background=random";
+        return player.AvatarUrl;
     }
 
     public async Task<string?> ResolveLodestoneIdAsync(Player player)
     {
-        if (!string.IsNullOrEmpty(player.LodestoneId)) return player.LodestoneId;
+        if (player.LodestoneId != null) return player.LodestoneId;
         if (string.IsNullOrWhiteSpace(player.Name) || string.IsNullOrWhiteSpace(player.World)) return null;
 
-        if (_ids.TryGet(player.FullName, out var known))
-        {
-            player.LodestoneId = known;
-            return known;
-        }
-
-        await GetCharacterAsync(player);
+        await FetchAsync(player);
 
         return player.LodestoneId;
     }
 
-    public string? PeekLodestoneId(Player player)
-    {
-        if (!string.IsNullOrEmpty(player.LodestoneId)) return player.LodestoneId;
-
-        if (_ids.TryGet(player.FullName, out var known))
-        {
-            player.LodestoneId = known;
-            return known;
-        }
-
-        return null;
-    }
-
     public async Task<int> GetAverageItemLevelAsync(Player player)
     {
-        var key = player.FullName;
-
-        if (_gearLevelCache.TryGet(key, out var cachedLevel)) return cachedLevel;
-
-        var character = await GetCharacterAsync(player);
+        var character = await FetchAsync(player);
         if (character?.Gear == null) return 0;
 
         try
@@ -166,56 +104,90 @@ public class LodestoneService : IDisposable
             var validItems = gearEntries.Where(x => x != null && x.Exists && x.ItemLevel > 0).ToList();
             if (validItems.Count == 0) return 0;
 
-            var average = validItems.Sum(x => x!.ItemLevel) / validItems.Count;
-
-            _gearLevelCache.Set(key, average);
-            return average;
+            return validItems.Sum(x => x!.ItemLevel) / validItems.Count;
         }
         catch (Exception ex)
         {
-            Log.Log(LogSource, CordiLogLevel.Warning, $"Failed to calculate the gear level for {key}", ex);
+            Log.Log(LogSource, CordiLogLevel.Warning, $"Failed to calculate the gear level for {player.FullName}", ex);
             return 0;
         }
     }
 
-    private async Task<NetStone.Model.Parseables.Character.LodestoneCharacter?> GetCharacterAsync(Player player)
+    public void ClearCache() => _characters.ClearLookups();
+
+    private static bool IsStale(CharacterRecord record, TimeSpan age) =>
+        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - record.CheckedAt > (long)age.TotalMilliseconds;
+
+    private Task<LodestoneCharacter?> FetchAsync(Player player)
     {
-        if (_lodestone == null)
-        {
-            await InitializeAsync();
-            if (_lodestone == null) return null;
-        }
+        var record = player.Record;
+        if (record.World.Length == 0 || string.IsNullOrWhiteSpace(record.Name)) return Task.FromResult<LodestoneCharacter?>(null);
+        if (record.LodestoneId == null && record.CheckedAt != 0 && !IsStale(record, NotFoundRetry))
+            return Task.FromResult<LodestoneCharacter?>(null);
 
-        var key = player.FullName;
+        var key = record.FullName;
+        var lazy = _inFlight.GetOrAdd(key, _ => new Lazy<Task<LodestoneCharacter?>>(() => FetchCoreAsync(record)));
+        var task = lazy.Value;
+        task.ContinueWith(_ => _inFlight.TryRemove(new KeyValuePair<string, Lazy<Task<LodestoneCharacter?>>>(key, lazy)),
+            TaskScheduler.Default);
+        return task;
+    }
 
+    private async Task<LodestoneCharacter?> FetchCoreAsync(CharacterRecord record)
+    {
         try
         {
-            if (_ids.TryGet(key, out var knownId))
+            if (_lodestone == null)
             {
-                player.LodestoneId = knownId;
-                return await _lodestone.GetCharacter(knownId);
+                await InitializeAsync();
+                if (_lodestone == null) return null;
             }
 
-            if (_notFound.Contains(key)) return null;
+            var id = record.LodestoneId;
+            LodestoneCharacter? character = null;
 
-            var id = await SearchCharacterIdAsync(player.Name, player.World);
-
-            if (string.IsNullOrEmpty(id))
+            if (id != null)
             {
-                _notFound.Set(key, 0);
-                return null;
+                character = await _lodestone.GetCharacter(id);
+                if (character == null) return null;
+
+                if (!Matches(character, record))
+                {
+                    Log.Info(LogSource, $"Lodestone id {id} no longer belongs to {record.FullName}, searching again");
+                    id = null;
+                    character = null;
+                }
             }
 
-            _ids.Set(key, id);
-            player.LodestoneId = id;
+            if (id == null)
+            {
+                id = await SearchCharacterIdAsync(record.Name, record.World);
+                if (id != null) character = await _lodestone.GetCharacter(id);
+            }
 
-            return await _lodestone.GetCharacter(id);
+            record.LodestoneId = id;
+            if (character?.Avatar != null) record.AvatarUrl = character.Avatar.ToString();
+            else if (id == null) record.AvatarUrl = null;
+            record.CheckedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            _characters.Save(record);
+
+            return character;
         }
         catch (Exception ex)
         {
-            Log.Log(LogSource, CordiLogLevel.Warning, $"Lodestone lookup failed for {key}", ex);
+            Log.Log(LogSource, CordiLogLevel.Warning, $"Lodestone lookup failed for {record.FullName}", ex);
             return null;
         }
+    }
+
+    private static bool Matches(LodestoneCharacter character, CharacterRecord record)
+    {
+        if (string.IsNullOrEmpty(character.Name) || string.IsNullOrEmpty(character.Server)) return true;
+
+        var world = character.Server.Trim().Split(' ', '[', '(')[0];
+
+        return string.Equals(character.Name.Trim(), record.Name, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(world, record.World, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<string?> SearchCharacterIdAsync(string name, string world)
@@ -241,31 +213,8 @@ public class LodestoneService : IDisposable
         return null;
     }
 
-    public void ClearCache()
-    {
-        _avatarCache.Clear();
-        _gearLevelCache.Clear();
-        _notFound.Clear();
-        _ids.Clear();
-
-        Log.Info(LogSource, "Cleared the lodestone caches");
-    }
-
-    public void UpdateAvatarCache(string key, string url)
-    {
-        _avatarCache.Set(key, url);
-
-        var parts = key.Split('@', 2);
-
-        if (parts.Length == 2 && _players.TryGet(parts[0], parts[1], out var player))
-            player.AvatarUrl = url;
-    }
-
-    public void InvalidateAvatarCache(string key) => _avatarCache.Remove(key);
-
     public void Dispose()
     {
-        _ids.Flush();
         _initGate.Dispose();
     }
 }

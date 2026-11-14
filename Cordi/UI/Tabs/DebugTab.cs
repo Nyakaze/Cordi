@@ -295,8 +295,6 @@ public class DebugTab : ConfigTabBase
 
                 if (ImGui.Button("Trigger Join"))
                 {
-                    // Disabled: PartyService.NotifyJoin now requires IPartyMember parameter
-                    // plugin.PartyService?.DebugTriggerJoin(_debugName, _debugWorld);
                 }
                 theme.HoverHandIfItem();
 
@@ -797,6 +795,8 @@ public class DebugTab : ConfigTabBase
         return $"{(int)(span.TotalDays / 365)}y ago";
     }
 
+    private const int DebugRowLimit = 200;
+
     private void DrawLodestoneCache()
     {
         bool unused = true;
@@ -807,7 +807,7 @@ public class DebugTab : ConfigTabBase
             title: "Lodestone Character ID Cache",
             drawContent: (avail) =>
             {
-                var cache = plugin.Lodestone.Ids.Snapshot();
+                var cache = plugin.Characters.Records.Where(r => r.LodestoneId != null).ToList();
                 ImGui.TextColored(UiTheme.ColorSuccessText, $"Cached Character IDs: {cache.Count}");
 
                 ImGui.SameLine();
@@ -816,7 +816,7 @@ public class DebugTab : ConfigTabBase
                     plugin.Lodestone.ClearCache();
                 }
                 theme.HoverHandIfItem();
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Clear all cached character IDs (both memory and persistent)");
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Clear all Lodestone ids and portraits, custom avatars are kept");
 
                 theme.SpacerY(1f);
 
@@ -839,17 +839,20 @@ public class DebugTab : ConfigTabBase
                                 ImGui.TableSetupColumn("Lodestone ID", ImGuiTableColumnFlags.WidthFixed, 120f);
                                 ImGui.TableHeadersRow();
 
-                            foreach (var kvp in cache.OrderBy(x => x.Key))
-                            {
-                                ImGui.TableNextRow();
-                                ImGui.TableNextColumn();
-                                ImGui.Text(kvp.Key);
-                                ImGui.TableNextColumn();
-                                ImGui.Text(kvp.Value);
-                            }
+                                foreach (var record in cache.OrderBy(x => x.FullName).Take(DebugRowLimit))
+                                {
+                                    ImGui.TableNextRow();
+                                    ImGui.TableNextColumn();
+                                    ImGui.Text(record.FullName);
+                                    ImGui.TableNextColumn();
+                                    ImGui.Text(record.LodestoneId!);
+                                }
                             }
                         }
                     }
+
+                    if (cache.Count > DebugRowLimit)
+                        ImGui.TextColored(theme.MutedText, $"Showing {DebugRowLimit} of {cache.Count}");
                 }
             }
         );
@@ -927,7 +930,8 @@ public class DebugTab : ConfigTabBase
                 {
                     if (tree3)
                     {
-                        if (plugin.Config.Chat.CustomAvatars.Count == 0)
+                        var customAvatars = plugin.Characters.CustomAvatars().OrderBy(r => r.FullName).ToList();
+                        if (customAvatars.Count == 0)
                         {
                             ImGui.TextColored(theme.MutedText, "No custom avatars defined.");
                         }
@@ -940,13 +944,13 @@ public class DebugTab : ConfigTabBase
                                 ImGui.TableSetupColumn("URL");
                                 ImGui.TableHeadersRow();
 
-                                foreach (var kvp in plugin.Config.Chat.CustomAvatars)
+                                foreach (var record in customAvatars)
                                 {
                                     ImGui.TableNextRow();
                                     ImGui.TableNextColumn();
-                                    ImGui.Text(kvp.Key);
+                                    ImGui.Text(record.FullName);
                                     ImGui.TableNextColumn();
-                                    ImGui.Text(kvp.Value);
+                                    ImGui.Text(record.CustomAvatarUrl!);
                                 }
                             }
                         }
@@ -983,8 +987,8 @@ public class DebugTab : ConfigTabBase
                 {
                     if (tree5)
                     {
-                        var keys = plugin.Lodestone.AvatarCacheKeys;
-                        ImGui.TextUnformatted("Cached Entries: "); ImGui.SameLine(0, 0); ImGui.TextUnformatted(keys.Count.ToString());
+                        var portraits = plugin.Characters.Records.Where(r => r.AvatarUrl != null).OrderBy(r => r.FullName).ToList();
+                        ImGui.TextUnformatted("Cached Entries: "); ImGui.SameLine(0, 0); ImGui.TextUnformatted(portraits.Count.ToString());
 
                         theme.SpacerY(1f);
 
@@ -1017,12 +1021,11 @@ public class DebugTab : ConfigTabBase
 
 
                         ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ImGui.GetTextLineHeightWithSpacing());
-                        if (ImGui.Button("Add/Update"))
+                        if (ImGui.Button("Set Custom Avatar"))
                         {
                             if (!string.IsNullOrWhiteSpace(newAvatarName) && !string.IsNullOrWhiteSpace(newAvatarWorld) && !string.IsNullOrWhiteSpace(newAvatarUrl))
                             {
-                                var key = $"{newAvatarName}@{newAvatarWorld}";
-                                plugin.Lodestone.UpdateAvatarCache(key, newAvatarUrl);
+                                plugin.Characters.SetCustomAvatar($"{newAvatarName}@{newAvatarWorld}", newAvatarUrl);
                                 newAvatarName = "";
                                 newAvatarWorld = "";
                                 newAvatarUrl = "";
@@ -1038,7 +1041,7 @@ public class DebugTab : ConfigTabBase
 
                         theme.SpacerY(1f);
 
-                        if (keys.Count > 0)
+                        if (portraits.Count > 0)
                         {
                             using (var table = ImRaii.Table("##dbgRunAvatarTable", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
                             if (table)
@@ -1049,40 +1052,41 @@ public class DebugTab : ConfigTabBase
                                 ImGui.TableHeadersRow();
 
 
-                                foreach (var key in keys.ToList())
+                                foreach (var record in portraits.Take(DebugRowLimit))
                                 {
+                                    var url = record.AvatarUrl!;
                                     ImGui.TableNextRow();
                                     ImGui.TableNextColumn();
-                                    ImGui.Text(key);
+                                    ImGui.Text(record.FullName);
                                     ImGui.TableNextColumn();
-                                    if (plugin.Lodestone.TryGetAvatar(key, out var url))
+                                    using (ImRaii.PushColor(ImGuiCol.Text, theme.SliderGrab))
                                     {
-                                        using (ImRaii.PushColor(ImGuiCol.Text, theme.SliderGrab))
+                                        ImGui.Text(url);
+                                        if (ImGui.IsItemClicked())
                                         {
-                                            ImGui.Text(url);
-                                            if (ImGui.IsItemClicked())
-                                            {
-                                                ImGui.SetClipboardText(url);
-                                                plugin.NotificationManager.Add(
-                                                    "Cordi",
-                                                    "Avatar URL copied to clipboard",
-                                                    CordiNotificationType.Success
-                                                );
-                                            }
-                                            if (ImGui.IsItemHovered())
-                                            {
-                                                ImGui.SetTooltip("Click to copy URL");
-                                                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                                            }
+                                            ImGui.SetClipboardText(url);
+                                            plugin.NotificationManager.Add(
+                                                "Cordi",
+                                                "Avatar URL copied to clipboard",
+                                                CordiNotificationType.Success
+                                            );
+                                        }
+                                        if (ImGui.IsItemHovered())
+                                        {
+                                            ImGui.SetTooltip("Click to copy URL");
+                                            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                                         }
                                     }
                                     ImGui.TableNextColumn();
-                                    if (ImGui.Button($"X##rem{key}"))
+                                    if (ImGui.Button($"X##rem{record.FullName}"))
                                     {
-                                        plugin.Lodestone.InvalidateAvatarCache(key);
+                                        plugin.Characters.ResetAvatar(record);
                                     }
                                 }
                             }
+
+                            if (portraits.Count > DebugRowLimit)
+                                ImGui.TextColored(theme.MutedText, $"Showing {DebugRowLimit} of {portraits.Count}");
                         }
                         else
                         {
@@ -1147,7 +1151,7 @@ public class DebugTab : ConfigTabBase
 
                         ImGui.SameLine();
 
-                        using (var group4_inner = ImRaii.Group()) // Renamed to avoid conflict with outer group4
+                        using (var group4_inner = ImRaii.Group())
                         {
                             ImGui.Text("Command");
                             ImGui.SetNextItemWidth(150);
@@ -1252,7 +1256,6 @@ public class DebugTab : ConfigTabBase
             title: "Slash Commands",
             drawContent: (avail) =>
             {
-                // Overview stats
                 ImGui.TextColored(theme.MutedText, "Overview");
                 theme.SpacerY(0.3f);
 
@@ -1294,7 +1297,6 @@ public class DebugTab : ConfigTabBase
                 ImGui.Separator();
                 theme.SpacerY(1f);
 
-                // Groups overview
                 if (config.Groups.Count > 0)
                 {
                     ImGui.TextColored(theme.MutedText, "Groups");
@@ -1331,7 +1333,6 @@ public class DebugTab : ConfigTabBase
                     theme.SpacerY(1f);
                 }
 
-                // Command list with filters
                 ImGui.TextColored(theme.MutedText, "Command List");
                 theme.SpacerY(0.3f);
 
@@ -1339,7 +1340,6 @@ public class DebugTab : ConfigTabBase
                 ImGui.InputTextWithHint("##slashDebugSearch", "Filter by name, command, or group...", ref _slashCmdDebugFilter, 64);
                 theme.SpacerY(0.3f);
 
-                // Filter toggles
                 ImGui.Checkbox("Enabled", ref _slashCmdShowEnabled);
                 ImGui.SameLine();
                 ImGui.Checkbox("Disabled", ref _slashCmdShowDisabled);
@@ -1349,7 +1349,6 @@ public class DebugTab : ConfigTabBase
                 ImGui.Checkbox("Emotes", ref _slashCmdShowEmotes);
                 theme.SpacerY(0.5f);
 
-                // Build combined list from user commands + in-memory emotes
                 var combined = new List<CustomSlashCommand>();
                 if (_slashCmdShowUser)
                 {
@@ -1401,9 +1400,8 @@ public class DebugTab : ConfigTabBase
                             ImGui.TableNextRow();
                             ImGui.TableNextColumn();
 
-                            // Status dot
                             var dotColor = cmd.IsEmote
-                                ? new Vector4(0.3f, 0.7f, 1f, 1f) // Blue for always-available emotes
+                                ? new Vector4(0.3f, 0.7f, 1f, 1f)
                                 : cmd.IsEnabled ? UiTheme.ColorSuccessText : new Vector4(0.5f, 0.5f, 0.5f, 1f);
                             ImGui.TextColored(dotColor, (cmd.IsEmote || cmd.IsEnabled) ? "*" : " ");
 

@@ -131,7 +131,7 @@ public partial class PartyRadarTab : ConfigTabBase
         if (plugin.RememberMe.FindPlayer(name, world) != null)
             plugin.RememberMe.UpdateNotes(name, world, note);
         else if (note.Length > 0)
-            plugin.RememberMe.AddOrUpdatePlayer(name, world, null, note);
+            plugin.RememberMe.AddOrUpdatePlayer(name, world, note);
     }
 
     private string NoteFor(string name, string world)

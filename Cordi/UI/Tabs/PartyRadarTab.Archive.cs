@@ -180,7 +180,7 @@ public partial class PartyRadarTab
         if (world.Length == 0)
             return;
 
-        plugin.RememberMe.AddOrUpdatePlayer(name, world, null, newPlayerNote.Trim());
+        plugin.RememberMe.AddOrUpdatePlayer(name, world, newPlayerNote.Trim());
 
         newPlayerName = string.Empty;
         newPlayerWorld = string.Empty;

@@ -145,7 +145,7 @@ public sealed class DiscordSender
     }
 
     public async Task SendMessage(ulong? channelId, string content, Player sender,
-        XivChatType chatType = XivChatType.None, string? correspondentName = null, string? avatarUrl = null)
+        XivChatType chatType = XivChatType.None, string? correspondentName = null)
     {
         if (_connection.Context is not { } context) return;
 
@@ -177,8 +177,7 @@ public sealed class DiscordSender
                 return;
             }
 
-            var finalAvatarUrl = NormalizeAvatar(
-                avatarUrl ?? await _lodestone.GetAvatarUrlAsync(sender));
+            var finalAvatarUrl = NormalizeAvatar(await _lodestone.GetAvatarUrlAsync(sender));
 
             var mapping = _config.Chat.Mappings.FirstOrDefault(m => m.GameChatType == chatType);
             var channelFilterEnabled = mapping?.EnableAdvertisementFilter ?? true;

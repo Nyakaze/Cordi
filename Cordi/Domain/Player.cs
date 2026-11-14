@@ -10,8 +10,10 @@ public class Player : IEquatable<Player>
     public string World { get; }
     public string FullName => $"{Name}@{World}";
 
-    public string? LodestoneId { get; set; }
-    public string? AvatarUrl { get; set; }
+    internal CharacterRecord Record { get; }
+
+    public string? LodestoneId => Record.LodestoneId;
+    public string? AvatarUrl => Record.Avatar;
     public ulong? GameObjectId { get; private set; }
     public ulong? ContentId { get; private set; }
     public ulong? AccountId { get; private set; }
@@ -23,12 +25,12 @@ public class Player : IEquatable<Player>
     public byte? Gender { get; private set; }
     public string? FreeCompanyTag { get; private set; }
 
-    protected Player(string name, string world, ulong? gameObjectId = null, string? lodestoneId = null)
+    protected Player(string name, string world, ulong? gameObjectId = null)
     {
         Name = name ?? string.Empty;
         World = world ?? string.Empty;
         GameObjectId = gameObjectId;
-        LodestoneId = lodestoneId;
+        Record = Registry?.RecordFor(Name, World) ?? new CharacterRecord(Name, World);
     }
 
     internal static PlayerRegistry? Registry { get; set; }
@@ -83,8 +85,6 @@ public class Player : IEquatable<Player>
         if (other.Gender is { } gender) Gender = gender;
 
         if (!string.IsNullOrEmpty(other.FreeCompanyTag)) FreeCompanyTag = other.FreeCompanyTag;
-        if (!string.IsNullOrEmpty(other.LodestoneId)) LodestoneId = other.LodestoneId;
-        if (!string.IsNullOrEmpty(other.AvatarUrl)) AvatarUrl = other.AvatarUrl;
     }
 
     public void ApplyGameIds(ulong contentId, ulong accountId, ushort worldId)

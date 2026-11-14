@@ -578,7 +578,7 @@ public sealed partial class ChatboxService
         {
             try
             {
-                var url = await _lodestone.GetAvatarUrlAsync(
+                var url = await _lodestone.EnsureAvatarAsync(
                     Player.FromNameWorld(entry.AuthorName, entry.AuthorWorld));
                 if (!string.IsNullOrEmpty(url)) entry.AvatarUrl = url;
             }
