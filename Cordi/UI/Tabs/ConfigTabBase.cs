@@ -68,28 +68,32 @@ public abstract class ConfigTabBase
 
         theme.SpacerY(1f);
 
-        using (ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, theme.Radius()))
-        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(theme.Gap(0.5f), theme.Gap(0.5f))))
+        float gap = theme.Gap(0.5f);
+        float tabWidth = (ImGui.GetContentRegionAvail().X - gap * (subTabs.Count - 1)) / subTabs.Count;
+        float tabHeight = theme.Scaled(UiTheme.SubTabHeight);
+        var origin = ImGui.GetCursorScreenPos();
+
+        for (int i = 0; i < subTabs.Count; i++)
         {
-            float btnW = ImGui.GetContentRegionAvail().X / subTabs.Count - theme.Gap(0.5f);
-            float btnH = 32f * ImGuiHelpers.GlobalScale * UiTheme.GlobalFontScale;
+            ImGui.SetCursorScreenPos(new Vector2(origin.X + (tabWidth + gap) * i, origin.Y));
 
-            for (int i = 0; i < subTabs.Count; i++)
+            var hit = theme.NavTab($"##subtab-{i}", tabWidth, new UiNavItem
             {
-                if (i > 0)
-                    ImGui.SameLine();
+                Label = subTabs[i].Label,
+                Accent = theme.Accent,
+                Active = selectedSubTab == i,
+                BadgeText = string.Empty,
+            }, tabHeight);
 
-                bool isActive = selectedSubTab == i;
-                using (ImRaii.PushColor(ImGuiCol.Button, isActive ? theme.Accent : theme.FrameBg))
-                using (ImRaii.PushColor(ImGuiCol.ButtonHovered, isActive ? theme.Accent : theme.FrameBgHover))
-                using (ImRaii.PushColor(ImGuiCol.ButtonActive, isActive ? theme.Accent : theme.FrameBgActive))
-                {
-                    if (ImGui.Button(subTabs[i].Label, new Vector2(btnW, btnH)))
-                        selectedSubTab = i;
-                    theme.HoverHandIfItem();
-                }
-            }
+            if (hit.Hovered)
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+            if (hit.Clicked)
+                selectedSubTab = i;
         }
+
+        ImGui.SetCursorScreenPos(new Vector2(origin.X, origin.Y + tabHeight));
+        ImGui.Dummy(Vector2.Zero);
 
         theme.SpacerY(1f);
 

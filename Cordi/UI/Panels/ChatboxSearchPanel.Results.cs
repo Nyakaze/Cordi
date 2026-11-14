@@ -198,16 +198,17 @@ public sealed partial class ChatboxSearchPanel
 
     private void DrawRowMenu()
     {
+        using var menuStyle = _theme.ContextMenuScope();
         using var popup = ImRaii.Popup($"##{_id}-row-menu");
         if (!popup) return;
 
         var message = _context;
         if (message == null) return;
 
-        if (ImGui.Selectable("Copy message")) ImGui.SetClipboardText(message.RawContent);
-        if (ImGui.Selectable("Copy line")) CopyOne(message);
+        if (_theme.MenuItem("Copy message")) ImGui.SetClipboardText(message.RawContent);
+        if (_theme.MenuItem("Copy line")) CopyOne(message);
 
-        if (ImGui.Selectable("Copy player"))
+        if (_theme.MenuItem("Copy player"))
         {
             ImGui.SetClipboardText(message.AuthorWorld.Length > 0
                 ? $"{message.AuthorName}@{message.AuthorWorld}"
@@ -216,11 +217,11 @@ public sealed partial class ChatboxSearchPanel
 
         ImGui.Separator();
 
-        if (ImGui.Selectable(_selected.Contains(message.Seq) ? "Untick line" : "Tick line"))
+        if (_theme.MenuItem(_selected.Contains(message.Seq) ? "Untick line" : "Tick line"))
             ToggleSelection(message.Seq);
 
-        if (ImGui.Selectable("Tick everything")) SelectAll(_session.Results);
-        if (ImGui.Selectable("Untick everything")) _selected.Clear();
+        if (_theme.MenuItem("Tick everything")) SelectAll(_session.Results);
+        if (_theme.MenuItem("Untick everything")) _selected.Clear();
     }
 
     private void DrawResultTooltip(ChatboxMessage message)

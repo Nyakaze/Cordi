@@ -5,9 +5,9 @@ using Dalamud.Bindings.ImGui;
 
 namespace Cordi.UI.Panels;
 
-public sealed class RowSegment
+public struct RowSegment
 {
-    public string Text = string.Empty;
+    public string Text;
     public uint Color;
     public float Width;
     public Action<Vector2>? Draw;
@@ -38,7 +38,7 @@ public static class RowRenderer
         }
     }
 
-    private static void Paint(ImDrawListPtr list, Vector2 pos, RowSegment segment, bool shadow, Themes.UiTheme theme)
+    private static void Paint(ImDrawListPtr list, Vector2 pos, in RowSegment segment, bool shadow, Themes.UiTheme theme)
     {
         if (segment.Draw != null)
         {

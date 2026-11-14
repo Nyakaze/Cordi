@@ -27,6 +27,9 @@ public sealed class CordiLogService
 {
     private readonly List<CordiLogEntry> _entries = new();
     private readonly object _lock = new();
+    private long _version;
+
+    public long Version => Interlocked.Read(ref _version);
 
     public int MaxEntries { get; set; } = 5000;
 
@@ -50,6 +53,7 @@ public sealed class CordiLogService
             _entries.Add(entry);
             if (_entries.Count > MaxEntries)
                 _entries.RemoveRange(0, _entries.Count - MaxEntries);
+            _version++;
         }
 
         Forward(source, level, text, exception);
@@ -118,19 +122,12 @@ public sealed class CordiLogService
         }
     }
 
-    public List<string> GetSources()
-    {
-        lock (_lock)
-        {
-            return _entries.Select(e => e.Source).Distinct().OrderBy(s => s).ToList();
-        }
-    }
-
     public void Clear()
     {
         lock (_lock)
         {
             _entries.Clear();
+            _version++;
         }
     }
 }

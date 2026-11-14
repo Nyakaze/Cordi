@@ -19,9 +19,41 @@ public sealed class SettingsRow
 {
     private readonly UiTheme theme;
 
+    private static string? spotlightTitle;
+    private static long spotlightUntil;
+    private static bool spotlightScrolled;
+
     public SettingsRow(UiTheme theme)
     {
         this.theme = theme;
+    }
+
+    public static void Spotlight(string title)
+    {
+        spotlightTitle = title;
+        spotlightUntil = Environment.TickCount64 + UiTheme.SpotlightDurationMs;
+        spotlightScrolled = false;
+    }
+
+    private static float SpotlightStrength(string title)
+    {
+        if (spotlightTitle == null || !string.Equals(title, spotlightTitle, StringComparison.OrdinalIgnoreCase))
+            return 0f;
+
+        var remaining = spotlightUntil - Environment.TickCount64;
+        if (remaining <= 0)
+        {
+            spotlightTitle = null;
+            return 0f;
+        }
+
+        if (!spotlightScrolled)
+        {
+            ImGui.SetScrollHereY(0.35f);
+            spotlightScrolled = true;
+        }
+
+        return MathF.Min(1f, remaining / (UiTheme.SpotlightDurationMs * 0.4f));
     }
 
     public SettingsRowResult Draw(
@@ -96,6 +128,10 @@ public sealed class SettingsRow
         onRowItem?.Invoke();
 
         draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? theme.RowHover : theme.RowBg), theme.Radius());
+
+        float spotlight = SpotlightStrength(title);
+        if (spotlight > 0f)
+            theme.SpotlightRow(draw, min, max, spotlight);
 
         var tileMin = new Vector2(min.X + theme.PadX(0.8f), min.Y + (height - tile) * 0.5f);
         var tileBg = new Vector4(iconColor.X, iconColor.Y, iconColor.Z, 0.16f);

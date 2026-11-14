@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using Cordi.UI.Components;
 using Dalamud.Interface;
 
@@ -114,12 +113,18 @@ public sealed partial class ConfigWindow
         [PageIds.Logs] = "Plugin log output",
     };
 
-    private sealed class ResolvedPage
+    private IReadOnlyList<NavSection>? navSections;
+    private bool navLogsVisible;
+
+    private IReadOnlyList<NavSection> NavSections()
     {
-        public required string HeaderTitle { get; init; }
-        public required string Subtitle { get; init; }
-        public required Action Draw { get; init; }
-        public bool OwnHeader { get; init; }
+        if (navSections != null && navLogsVisible == config.LogsTabVisible)
+            return navSections;
+
+        navLogsVisible = config.LogsTabVisible;
+        navSections = BuildNavSections();
+        searchIndex.Rebuild(navSections);
+        return navSections;
     }
 
     private IReadOnlyList<NavSection> BuildNavSections()
@@ -224,23 +229,25 @@ public sealed partial class ConfigWindow
         OwnHeader = OwnHeaderPages.Contains(id),
     };
 
-    private ResolvedPage? ResolvePage(IReadOnlyList<NavSection> sections, string pageId)
+    private NavItem? ResolvePage(IReadOnlyList<NavSection> sections, string pageId)
     {
-        var item = sections.SelectMany(s => s.Items).FirstOrDefault(i => i.Id == pageId)
-                   ?? sections.SelectMany(s => s.Items).FirstOrDefault();
+        NavItem? first = null;
 
-        if (item == null)
-            return null;
-
-        selectedPageId = item.Id;
-
-        return new ResolvedPage
+        foreach (var section in sections)
         {
-            HeaderTitle = item.HeaderTitle,
-            Subtitle = item.Subtitle,
-            Draw = item.Draw,
-            OwnHeader = item.OwnHeader,
-        };
+            foreach (var item in section.Items)
+            {
+                if (item.Id == pageId)
+                    return item;
+
+                first ??= item;
+            }
+        }
+
+        if (first != null)
+            selectedPageId = first.Id;
+
+        return first;
     }
 
     private Tabs.ConfigTabBase? ResolveTab(string pageId) => pageId switch

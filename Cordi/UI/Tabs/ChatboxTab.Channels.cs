@@ -15,16 +15,26 @@ namespace Cordi.UI.Tabs;
 
 public partial class ChatboxTab
 {
-    private const string ChatGroupKeyPrefix = "group:";
     private const string GeneralChannelName = "General";
     private const int ChannelSummaryLimit = 6;
     private const int ChannelTooltipColumns = 4;
     private const float ChannelRowControlBand = 140f;
 
-    private static List<ChipSelectorGroup> BuildSelectableChatGroups(bool advanced)
+    private const int ChatGroupRefreshMs = 2000;
+
+    private List<ChipSelectorGroup>? chatGroups;
+    private long chatGroupsBuiltAt;
+    private readonly Dictionary<string, Dictionary<string, ChipHint>> chatHints = new(StringComparer.Ordinal);
+    private long chatHintsBuiltAt;
+
+    private IReadOnlyList<ChipSelectorGroup> SelectableChatGroups()
     {
-        var groups = ChatTypes.SelectableGroups
-            .Where(group => advanced || group.Simple)
+        var now = Environment.TickCount64;
+        if (chatGroups != null && now - chatGroupsBuiltAt < ChatGroupRefreshMs)
+            return chatGroups;
+
+        chatGroupsBuiltAt = now;
+        chatGroups = ChatTypes.SelectableGroups
             .Select(group => new ChipSelectorGroup
             {
                 Label = group.Group,
@@ -38,44 +48,61 @@ public partial class ChatboxTab
             })
             .ToList();
 
-        if (advanced)
-            return groups;
-
-        groups.Add(new ChipSelectorGroup
-        {
-            Label = "Categories",
-            Items = ChatTypes.SelectableGroups
-                .Where(group => !group.Simple)
-                .Select(group => new DropdownItem
-                {
-                    Key = ChatGroupKeyPrefix + group.Group,
-                    Label = group.Group,
-                })
-                .ToList(),
-        });
-
-        return groups;
+        return chatGroups;
     }
 
-    private static IReadOnlyList<XivChatType> ResolveChatTypes(string key)
+    private ChipHint? ChatHintFor(ChatboxChannelConfig channel, string key)
     {
-        if (key.StartsWith(ChatGroupKeyPrefix, StringComparison.Ordinal))
+        var now = Environment.TickCount64;
+        if (now - chatHintsBuiltAt >= ChatGroupRefreshMs)
         {
-            string name = key[ChatGroupKeyPrefix.Length..];
-
-            foreach (var group in ChatTypes.SelectableGroups)
-            {
-                if (string.Equals(group.Group, name, StringComparison.Ordinal))
-                    return group.Types;
-            }
-
-            return Array.Empty<XivChatType>();
+            chatHints.Clear();
+            chatHintsBuiltAt = now;
         }
 
-        return Enum.TryParse<XivChatType>(key, out var parsed)
+        if (!chatHints.TryGetValue(channel.Id, out var hints))
+        {
+            hints = BuildChatHints(channel);
+            chatHints[channel.Id] = hints;
+        }
+
+        return hints.TryGetValue(key, out var hint) ? hint : null;
+    }
+
+    private Dictionary<string, ChipHint> BuildChatHints(ChatboxChannelConfig channel)
+    {
+        var names = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach (var other in Cfg.Channels)
+        {
+            if (other.Id == channel.Id)
+                continue;
+
+            foreach (var type in other.GameChatTypes)
+            {
+                var key = type.ToString();
+                if (!names.TryGetValue(key, out var list))
+                    names[key] = list = new List<string>();
+
+                if (!list.Contains(other.Name))
+                    list.Add(other.Name);
+            }
+        }
+
+        var hints = new Dictionary<string, ChipHint>(StringComparer.Ordinal);
+        foreach (var (key, list) in names)
+        {
+            var shortText = list.Count == 1 ? $"→ {list[0]}" : $"→ {list[0]} +{list.Count - 1}";
+            hints[key] = new ChipHint(shortText, $"Also lands in {string.Join(", ", list)}");
+        }
+
+        return hints;
+    }
+
+    private static IReadOnlyList<XivChatType> ResolveChatTypes(string key) =>
+        Enum.TryParse<XivChatType>(key, out var parsed)
             ? new[] { parsed }
             : Array.Empty<XivChatType>();
-    }
 
     private const string ChannelPayload = "CORDI_CHATBOX_CHANNEL";
     private static readonly byte[] ChannelPayloadData = { 1 };
@@ -499,9 +526,7 @@ public partial class ChatboxTab
         Card.Draw($"chatbox-sources-{channel.Id}", innerWidth =>
         {
             theme.WrappedText(
-                Cfg.AdvancedChatTypes
-                    ? "Which in-game chat types land in this channel. Game Master messages always arrive."
-                    : "Which in-game chat types land in this channel. Categories switch on everything they contain, Advanced unfolds them into single types.",
+                "Which in-game chat types land in this channel. Game Master messages always arrive.",
                 innerWidth,
                 theme.MutedText);
             theme.SpacerY(0.6f);
@@ -509,17 +534,11 @@ public partial class ChatboxTab
             Chips.Draw(
                 $"chatbox-types-{channel.Id}",
                 innerWidth,
-                BuildSelectableChatGroups(Cfg.AdvancedChatTypes),
+                SelectableChatGroups(),
                 key => IsChatKeySelected(channel, key),
                 key => ToggleChatKey(channel, key),
                 (keys, enabled) => SetChatTypes(channel, keys, enabled),
-                Cfg.AdvancedChatTypes,
-                advanced =>
-                {
-                    Cfg.AdvancedChatTypes = advanced;
-                    Save();
-                },
-                key => IsChatKeyPartial(channel, key));
+                key => ChatHintFor(channel, key));
         }, "Game Chats");
 
     private static bool ApplyChatType(ChatboxChannelConfig channel, XivChatType type, bool enabled)
@@ -553,18 +572,6 @@ public partial class ChatboxTab
         var types = ResolveChatTypes(key);
 
         return types.Count > 0 && types.All(channel.GameChatTypes.Contains);
-    }
-
-    private static bool IsChatKeyPartial(ChatboxChannelConfig channel, string key)
-    {
-        var types = ResolveChatTypes(key);
-
-        if (types.Count < 2)
-            return false;
-
-        int active = types.Count(channel.GameChatTypes.Contains);
-
-        return active > 0 && active < types.Count;
     }
 
     private void ToggleChatKey(ChatboxChannelConfig channel, string key)

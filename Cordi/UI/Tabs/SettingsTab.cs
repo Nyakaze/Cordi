@@ -113,66 +113,79 @@ public class SettingsTab : ConfigTabBase
 
     private void DrawAppearance()
     {
-        bool dummyEnabled = true;
-        theme.DrawPluginCardAuto(
-            id: "accent-settings",
-            enabled: ref dummyEnabled,
-            showCheckbox: false,
-            title: "Accent Color",
-            drawContent: (avail) =>
+        Card.Draw(
+            "accent-settings",
+            innerWidth =>
             {
-                ImGui.TextDisabled("Choose the accent color used across all Cordi windows.");
-                theme.SpacerY(0.75f);
+                float swatch = theme.Scaled(UiTheme.AccentSwatchSize);
+                float step = swatch + theme.Gap(0.8f);
+                float presetsWidth = step * UiTheme.AccentPresets.Length - theme.Gap(0.8f);
 
-                var origin = ImGui.GetCursorScreenPos();
-                float swatch = theme.Scaled(30f);
-                float step = swatch + theme.Gap(1.2f);
-
-                for (int i = 0; i < UiTheme.AccentPresets.Length; i++)
-                {
-                    var (name, color) = UiTheme.AccentPresets[i];
-                    var pos = new Vector2(origin.X + step * i, origin.Y);
-
-                    ImGui.SetCursorScreenPos(pos);
-                    if (ImGui.InvisibleButton($"##accent-{name}", new Vector2(swatch, swatch)))
-                        ApplyAccent(color, true);
-
-                    bool hovered = ImGui.IsItemHovered();
-                    if (hovered)
+                Row.Draw(
+                    id: "accent-presets",
+                    icon: FontAwesomeIcon.Palette,
+                    iconColor: theme.Accent,
+                    title: "Preset",
+                    subtitle: "The accent used for highlights, toggles and selections",
+                    controlWidth: presetsWidth / theme.Scaled(1f),
+                    drawControl: (pos, width) =>
                     {
-                        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                        ImGui.SetTooltip(name);
-                    }
+                        float top = pos.Y + (theme.Scaled(UiTheme.ControlHeight) - swatch) * 0.5f;
 
-                    bool selected = IsSameAccent(color, UiTheme.GlobalAccent);
-                    theme.AccentSwatch(pos, swatch, color, selected, hovered);
-                }
+                        for (int i = 0; i < UiTheme.AccentPresets.Length; i++)
+                        {
+                            var (name, color) = UiTheme.AccentPresets[i];
+                            var swatchPos = new Vector2(pos.X + step * i, top);
 
-                ImGui.SetCursorScreenPos(new Vector2(origin.X, origin.Y + swatch + theme.Gap(1.5f)));
+                            ImGui.SetCursorScreenPos(swatchPos);
+                            if (ImGui.InvisibleButton($"##accent-{name}", new Vector2(swatch, swatch)))
+                                ApplyAccent(color, true);
 
-                ImGui.TextColored(theme.Text, "Custom");
-                theme.SpacerY(0.25f);
+                            bool hovered = ImGui.IsItemHovered();
+                            if (hovered)
+                            {
+                                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                                theme.Tooltip(name);
+                            }
 
-                if (ImGui.ColorEdit3("##accent-custom", ref _accentEdit, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.DisplayHex))
-                {
-                    ApplyAccent(new Vector4(_accentEdit.X, _accentEdit.Y, _accentEdit.Z, 1f), false);
-                    _accentDirty = true;
-                }
+                            theme.AccentSwatch(swatchPos, swatch, color, IsSameAccent(color, UiTheme.GlobalAccent), hovered);
+                        }
+                    },
+                    rowWidth: innerWidth);
 
-                if (_accentDirty && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
-                {
-                    plugin.Config.Appearance.AccentColor = UiTheme.ToAccentHex(UiTheme.GlobalAccent);
-                    plugin.Config.Save();
-                    _accentDirty = false;
-                }
+                Row.Draw(
+                    id: "accent-custom",
+                    icon: FontAwesomeIcon.EyeDropper,
+                    iconColor: theme.Accent,
+                    title: "Custom Colour",
+                    subtitle: UiTheme.ToAccentHex(UiTheme.GlobalAccent),
+                    controlWidth: 190f,
+                    drawControl: (pos, width) =>
+                    {
+                        float gap = theme.Gap(0.7f);
+                        float swatchWidth = theme.Scaled(90f);
+                        var edited = UiTheme.GlobalAccent;
 
-                ImGui.SameLine();
+                        if (theme.ColorSwatch("##accent-custom-swatch", pos, swatchWidth, ref edited))
+                        {
+                            ApplyAccent(edited, false);
+                            _accentDirty = true;
+                        }
 
-                if (theme.SecondaryButton("Reset", new Vector2(80, 0)))
-                    ApplyAccent(UiTheme.DefaultAccent, true);
-                theme.HoverHandIfItem();
-            }
-        );
+                        if (_accentDirty && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                        {
+                            plugin.Config.Appearance.AccentColor = UiTheme.ToAccentHex(UiTheme.GlobalAccent);
+                            plugin.Config.Save();
+                            _accentDirty = false;
+                        }
+
+                        ImGui.SetCursorScreenPos(new Vector2(pos.X + swatchWidth + gap, pos.Y));
+                        if (theme.SecondaryButton("Reset##accent", new Vector2(width - swatchWidth - gap, theme.Scaled(UiTheme.ControlHeight))))
+                            ApplyAccent(UiTheme.DefaultAccent, true);
+                    },
+                    rowWidth: innerWidth);
+            },
+            label: "Accent Colour");
     }
 
     private void ApplyAccent(Vector4 color, bool save)
@@ -197,34 +210,39 @@ public class SettingsTab : ConfigTabBase
             "bot-token-settings",
             innerWidth =>
             {
-                ImGui.TextColored(theme.MutedText, "The bot token Cordi uses to connect to Discord.");
-                theme.SpacerY(0.5f);
+                bool hasToken = !string.IsNullOrWhiteSpace(plugin.Config.Discord.BotToken);
 
-                var origin = ImGui.GetCursorScreenPos();
-                float gap = theme.Gap(0.7f);
-                float buttonWidth = theme.Scaled(90f);
-                float rowHeight = theme.Scaled(UiTheme.ControlHeight);
-                float tokenWidth = MathF.Max(theme.Scaled(160f), innerWidth - buttonWidth * 2f - gap * 2f);
+                Row.Draw(
+                    id: "bot-token",
+                    icon: hasToken ? FontAwesomeIcon.Key : FontAwesomeIcon.ExclamationTriangle,
+                    iconColor: hasToken ? UiTheme.TileGreen : UiTheme.TileAmber,
+                    title: "Bot Token",
+                    subtitle: hasToken ? "Saved, used to connect to Discord" : "Not set, Cordi can't connect to Discord",
+                    controlWidth: 380f,
+                    drawControl: (pos, width) =>
+                    {
+                        float gap = theme.Gap(0.7f);
+                        float buttonWidth = theme.Scaled(70f);
+                        float height = theme.Scaled(UiTheme.ControlHeight);
+                        float tokenWidth = width - buttonWidth * 2f - gap * 2f;
 
-                var flags = _botTokenInputActive ? ImGuiInputTextFlags.None : ImGuiInputTextFlags.Password;
-                theme.TextInput("##bot-token-input", origin, tokenWidth, ref _botToken, 256, "Paste your bot token", flags);
-                _botTokenInputActive = ImGui.IsItemActive();
+                        var flags = _botTokenInputActive ? ImGuiInputTextFlags.None : ImGuiInputTextFlags.Password;
+                        theme.TextInput("##bot-token-input", pos, tokenWidth, ref _botToken, 256, "Paste your bot token", flags);
+                        _botTokenInputActive = ImGui.IsItemActive();
 
-                ImGui.SetCursorScreenPos(new Vector2(origin.X + tokenWidth + gap, origin.Y));
-                if (theme.PrimaryButton("Save##bot-token", new Vector2(buttonWidth, rowHeight)))
-                {
-                    plugin.Config.Discord.BotToken = _botToken;
-                    plugin.Config.Save();
-                }
-                theme.HoverHandIfItem();
+                        ImGui.SetCursorScreenPos(new Vector2(pos.X + tokenWidth + gap, pos.Y));
+                        if (theme.PrimaryButton("Save##bot-token", new Vector2(buttonWidth, height)))
+                        {
+                            plugin.Config.Discord.BotToken = _botToken;
+                            plugin.Config.Save();
+                        }
+                        theme.HoverHandIfItem();
 
-                ImGui.SetCursorScreenPos(new Vector2(origin.X + tokenWidth + buttonWidth + gap * 2f, origin.Y));
-                if (theme.SecondaryButton("Reload##bot-token", new Vector2(buttonWidth, rowHeight)))
-                    _botToken = plugin.Config.Discord.BotToken ?? string.Empty;
-                theme.HoverHandIfItem();
-
-                ImGui.SetCursorScreenPos(origin);
-                ImGui.Dummy(new Vector2(innerWidth, rowHeight));
+                        ImGui.SetCursorScreenPos(new Vector2(pos.X + tokenWidth + buttonWidth + gap * 2f, pos.Y));
+                        if (theme.SecondaryButton("Reload##bot-token", new Vector2(buttonWidth, height)))
+                            _botToken = plugin.Config.Discord.BotToken ?? string.Empty;
+                    },
+                    rowWidth: innerWidth);
             },
             label: "Bot Token",
             drawTrailing: anchor => theme.HelpPill(
@@ -286,63 +304,49 @@ public class SettingsTab : ConfigTabBase
     {
         var fontConfig = plugin.Config.Font;
 
-        bool dummyEnabled = true;
-        theme.DrawPluginCardAuto(
-            id: "font-settings",
-            enabled: ref dummyEnabled,
-            showCheckbox: false,
-            title: "Font Settings",
-            drawContent: (avail) =>
+        Card.Draw(
+            "font-settings",
+            innerWidth =>
             {
-                ImGui.TextDisabled("Adjust the font size and style used across all Cordi windows.");
-                theme.SpacerY(0.5f);
-
-                ImGui.TextColored(theme.Text, "Font Size");
-                theme.SpacerY(0.25f);
-
-                float scale = _tempFontScale ?? fontConfig.GlobalScale;
-                using (var width2 = ImRaii.ItemWidth(200))
-                {
-                    if (ImGui.SliderFloat("##fontScale", ref scale, 0.7f, 2.0f, $"{scale:F2}x"))
+                Row.Draw(
+                    id: "font-scale",
+                    icon: FontAwesomeIcon.TextHeight,
+                    iconColor: theme.Accent,
+                    title: "Font Size",
+                    subtitle: "Scale multiplier for every Cordi window, applied when you let go",
+                    controlWidth: 260f,
+                    drawControl: (pos, width) =>
                     {
-                        _tempFontScale = scale;
-                    }
+                        float scale = _tempFontScale ?? fontConfig.GlobalScale;
+                        if (theme.SliderControl("##font-scale", pos, width, ref scale, 0.7f, 2.0f, 0.05f, 2, "x"))
+                            _tempFontScale = scale;
 
-                    if (ImGui.IsItemDeactivatedAfterEdit())
-                    {
-                        fontConfig.GlobalScale = _tempFontScale ?? scale;
-                        UiTheme.GlobalFontScale = fontConfig.GlobalScale;
+                        if (_tempFontScale is not { } pending || ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                            return;
+
+                        fontConfig.GlobalScale = pending;
+                        UiTheme.GlobalFontScale = pending;
+                        _tempFontScale = null;
                         plugin.Config.Save();
-                    }
+                    },
+                    rowWidth: innerWidth);
 
-                    if (ImGui.IsItemDeactivated())
+                DrawButtonRow(
+                    "font-reset",
+                    FontAwesomeIcon.Undo,
+                    UiTheme.TileAmber,
+                    "Reset to Defaults",
+                    "Font size back to 1.00x",
+                    "Reset",
+                    innerWidth,
+                    () =>
                     {
                         _tempFontScale = null;
-                    }
-                }
-
-                ImGui.SameLine();
-                ImGui.TextColored(theme.MutedText, "Scale multiplier");
-
-                if (ImGui.IsItemHovered())
-                {
-                    ImGui.SetTooltip("Controls the font size across all Cordi windows. Default: 1.00x");
-                }
-
-                theme.SpacerY(1f);
-
-                // Reset button
-                if (theme.PrimaryButton("Reset to Defaults", new Vector2(150, 0)))
-                {
-                    _tempFontScale = null;
-                    fontConfig.GlobalScale = 1.0f;
-                    fontConfig.Bold = false;
-                    UiTheme.GlobalFontScale = 1.0f;
-                    UiTheme.GlobalFontBold = false;
-                    plugin.Config.Save();
-                }
-                theme.HoverHandIfItem();
-            }
-        );
+                        fontConfig.GlobalScale = 1.0f;
+                        UiTheme.GlobalFontScale = 1.0f;
+                        plugin.Config.Save();
+                    });
+            },
+            label: "Font");
     }
 }

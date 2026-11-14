@@ -19,6 +19,10 @@ public sealed class NavItem
 
 public sealed class NavSection
 {
+    private string? caption;
+
     public required string Label { get; init; }
     public required IReadOnlyList<NavItem> Items { get; init; }
+
+    public string Caption => caption ??= Label.ToUpperInvariant();
 }

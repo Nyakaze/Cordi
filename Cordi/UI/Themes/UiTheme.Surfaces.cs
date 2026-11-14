@@ -285,6 +285,18 @@ public sealed partial class UiTheme
             ImGui.GetColorU32(accent.Value));
     }
 
+    public void SpotlightRow(ImDrawListPtr draw, Vector2 min, Vector2 max, float strength)
+    {
+        var pulse = 0.35f + 0.65f * PulseAmount(SpotlightPulseMs);
+        var fill = AccentSoft;
+        fill.W *= strength * pulse;
+        var border = AccentBorder;
+        border.W *= strength;
+
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(fill), Radius());
+        draw.AddRect(min, max, ImGui.GetColorU32(border), Radius(), ImDrawFlags.None, RuleThickness() * 2f);
+    }
+
     public void HoverRow(ImDrawListPtr draw, Vector2 min, Vector2 max) =>
         draw.AddRectFilled(min, max, ImGui.GetColorU32(Hover), Radius(0.4f));
 

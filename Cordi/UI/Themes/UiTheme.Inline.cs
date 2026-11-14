@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
 
@@ -86,6 +87,30 @@ public sealed partial class UiTheme
             new Vector2(bounds.Min.X + ChipInlinePadding(), bounds.Min.Y + 1f),
             ImGui.GetColorU32(foreground),
             text);
+    }
+
+    public float LinkChipIconSpace(bool hasIcon) => hasIcon ? ImGui.GetTextLineHeight() + ChipInlinePadding() : 0f;
+
+    public void LinkChip(ImDrawListPtr draw, UiRect bounds, string text, IDalamudTextureWrap? icon, Vector4 color, bool hovered)
+    {
+        var fill = new Vector4(color.X, color.Y, color.Z, hovered ? LinkChipHoverAlpha : LinkChipAlpha);
+        var edge = new Vector4(color.X, color.Y, color.Z, LinkChipBorderAlpha);
+        float rounding = Radius(0.35f);
+
+        draw.AddRectFilled(bounds.Min, bounds.Max, ImGui.GetColorU32(fill), rounding);
+        draw.AddRect(bounds.Min, bounds.Max, ImGui.GetColorU32(edge), rounding);
+
+        float x = bounds.Min.X + ChipInlinePadding();
+
+        if (icon != null)
+        {
+            float size = bounds.Size.Y - 2f;
+            var iconMin = new Vector2(x, bounds.Min.Y + 1f);
+            draw.AddImageRounded(icon.Handle, iconMin, iconMin + new Vector2(size, size), Vector2.Zero, Vector2.One, 0xFFFFFFFF, Radius(0.2f));
+            x += LinkChipIconSpace(true);
+        }
+
+        draw.AddText(new Vector2(x, bounds.Min.Y + 1f), ImGui.GetColorU32(new Vector4(color.X, color.Y, color.Z, 1f)), text);
     }
 
     public uint TextOutlineColor(float alpha) =>

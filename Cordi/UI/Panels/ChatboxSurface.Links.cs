@@ -1,13 +1,17 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Numerics;
 using Cordi.Domain;
 using Cordi.Services.Chatbox;
+using Cordi.UI.Themes;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface.Textures;
+using Dalamud.Interface.Textures.TextureWraps;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using FFXIVClientStructs.FFXIV.Client.Enums;
@@ -34,8 +38,18 @@ public sealed partial class ChatboxSurface
     private void DrawGameLink(ChatboxMessage message, ContentSegment segment)
     {
         var color = segment.Color ?? DefaultLinkColor(segment.LinkKind);
-        var clicked = _flow.Pill(
-            segment.Text, DimColor(color, 0.28f), color, _theme.Radius(0.35f), out var hovered, true);
+        bool hovered;
+        bool clicked;
+
+        if (segment.LinkKind == GameLinkKind.Player)
+        {
+            clicked = _flow.Pill(segment.Text, DimColor(color, 0.28f), color, _theme.Radius(0.35f), out hovered, true);
+        }
+        else
+        {
+            var icon = segment.Link is ItemPayload linked ? ItemIcon(linked) : null;
+            clicked = _flow.LinkChip(segment.Text, icon, color, out hovered);
+        }
 
         if (!hovered || !ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows)) return;
 
@@ -56,11 +70,11 @@ public sealed partial class ChatboxSurface
 
     private Vector4 DefaultLinkColor(GameLinkKind kind) => kind switch
     {
-        GameLinkKind.Item => new Vector4(0.80f, 0.90f, 1f, 1f),
-        GameLinkKind.Status => new Vector4(0.50f, 0.95f, 0.65f, 1f),
-        GameLinkKind.Map => new Vector4(1f, 0.85f, 0.40f, 1f),
-        GameLinkKind.Quest => new Vector4(1f, 0.78f, 0.45f, 1f),
-        GameLinkKind.Player => new Vector4(0.70f, 0.85f, 1f, 1f),
+        GameLinkKind.Item => UiTheme.LinkItem,
+        GameLinkKind.Status => UiTheme.LinkStatus,
+        GameLinkKind.Map => UiTheme.LinkMap,
+        GameLinkKind.Quest => UiTheme.LinkQuest,
+        GameLinkKind.Player => UiTheme.LinkPlayer,
         _ => Lighten(_theme.Accent),
     };
 
@@ -174,7 +188,7 @@ public sealed partial class ChatboxSurface
         }
     }
 
-    private static void DrawStatusTooltip(StatusPayload payload)
+    private void DrawStatusTooltip(StatusPayload payload)
     {
         var status = payload.Status.ValueNullable;
         if (status == null) return;
@@ -184,22 +198,22 @@ public sealed partial class ChatboxSurface
             var icon = Service.TextureProvider.GetFromGameIcon(new GameIconLookup(status.Value.Icon)).GetWrapOrDefault();
             if (icon != null)
             {
-                var size = 28f * ImGuiHelpers.GlobalScale;
+                var size = _theme.Scaled(UiTheme.LinkTooltipIconSize);
                 ImGui.Image(icon.Handle, new Vector2(size, size));
-                ImGui.SameLine(0, 8f);
+                ImGui.SameLine(0, _theme.Gap());
             }
 
             ImGui.BeginGroup();
-            ImGui.TextColored(new Vector4(0.5f, 1f, 0.6f, 1f), status.Value.Name.ExtractText());
-            ImGui.TextColored(new Vector4(0.7f, 0.7f, 0.7f, 1f), "Status Effect / Buff");
+            ImGui.TextColored(UiTheme.LinkStatus, status.Value.Name.ExtractText());
+            ImGui.TextColored(_theme.MutedText, "Status Effect / Buff");
             ImGui.EndGroup();
 
             var description = status.Value.Description.ExtractText();
             if (!string.IsNullOrWhiteSpace(description))
             {
                 ImGui.Separator();
-                ImGui.PushTextWrapPos(320f * ImGuiHelpers.GlobalScale);
-                ImGui.TextColored(new Vector4(0.85f, 0.85f, 0.85f, 1f), description);
+                ImGui.PushTextWrapPos(_theme.Scaled(UiTheme.LinkTooltipWrapWidth));
+                ImGui.TextColored(_theme.Text, description);
                 ImGui.PopTextWrapPos();
             }
         }
@@ -289,6 +303,7 @@ public sealed partial class ChatboxSurface
         var player = _linkPopupPlayer;
         if (segment == null && player == null) return;
 
+        using var menuStyle = _theme.ContextMenuScope();
         using var popup = ImRaii.Popup(LinkPopupId);
         if (!popup) return;
 
@@ -304,71 +319,96 @@ public sealed partial class ChatboxSurface
 
     private void DrawItemPopup(ContentSegment segment, ItemPayload payload)
     {
-        var eventItem = IsEventItem(payload);
+        var info = ItemInfoFor(payload);
         var name = ItemName(segment, payload);
+        var caption = payload.IsHQ ? $"{info.Category}  ·  High Quality" : info.Category;
 
-        var icon = eventItem
-            ? Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.EventItem>()?.GetRowOrDefault(payload.ItemId)?.Icon ?? 0
-            : Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>()?.GetRowOrDefault(payload.ItemId)?.Icon ?? 0;
+        _theme.MenuHeader(name, segment.Color ?? DefaultLinkColor(GameLinkKind.Item), ItemIcon(payload), caption);
 
-        PopupHeader(name, segment.Color ?? DefaultLinkColor(GameLinkKind.Item), icon, payload.IsHQ);
-
-        var row = eventItem
-            ? null
-            : Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>()?.GetRowOrDefault(payload.ItemId);
-
-        if (row.HasValue)
+        if (info.Known)
         {
-            if (row.Value.EquipSlotCategory.RowId != 0)
+            if (info.Equippable)
             {
-                if (ImGui.Selectable("Try On")) TryOnItem(payload.RawItemId);
-                if (ImGui.Selectable("Item Comparison")) CompareItem(payload.RawItemId);
+                if (_theme.MenuItem("Try On", FontAwesomeIcon.Tshirt)) TryOnItem(payload.RawItemId);
+                if (_theme.MenuItem("Item Comparison", FontAwesomeIcon.BalanceScale)) CompareItem(payload.RawItemId);
             }
 
-            if (row.Value.ItemSearchCategory.ValueNullable?.Category == 3)
-                if (ImGui.Selectable("Search Recipes")) SearchRecipesUsingItem(payload.ItemId);
+            if (info.Craftable && _theme.MenuItem("Search Recipes", FontAwesomeIcon.Hammer))
+                SearchRecipesUsingItem(payload.ItemId);
 
-            if (ImGui.Selectable("Search for Item")) SearchForItem(payload.RawItemId);
+            if (_theme.MenuItem("Search for Item", FontAwesomeIcon.Search)) SearchForItem(payload.RawItemId);
+            ImGui.Separator();
         }
 
-        if (ImGui.Selectable("Link in Game Chat")) LinkItem(payload.RawItemId);
-        if (ImGui.Selectable("Insert in Input")) InsertText(name);
-        if (ImGui.Selectable("Copy Item Name")) ImGui.SetClipboardText(name);
+        if (_theme.MenuItem("Link in Game Chat", FontAwesomeIcon.Link)) LinkItem(payload.RawItemId);
+        if (_theme.MenuItem("Insert in Input", FontAwesomeIcon.Keyboard)) InsertText(name);
+        if (_theme.MenuItem("Copy Item Name", FontAwesomeIcon.Copy)) ImGui.SetClipboardText(name);
+
+        if (!info.Known) return;
+
+        ImGui.Separator();
+
+        if (info.Marketable && _theme.MenuItem("Market Prices on Universalis", FontAwesomeIcon.ChartLine))
+            OpenLink($"https://universalis.app/market/{payload.ItemId}");
+
+        if (_theme.MenuItem("Open in Garland Tools", FontAwesomeIcon.Globe))
+            OpenLink($"https://www.garlandtools.org/db/#item/{payload.ItemId}");
     }
 
     private void DrawGenericLinkPopup(ContentSegment segment)
     {
-        PopupHeader(segment.Text, segment.Color ?? DefaultLinkColor(segment.LinkKind), 0, false);
+        _theme.MenuHeader(segment.Text, segment.Color ?? DefaultLinkColor(segment.LinkKind));
 
-        if (ImGui.Selectable("Insert in Input")) InsertText(segment.Text);
-        if (ImGui.Selectable("Copy Text")) ImGui.SetClipboardText(segment.Text);
+        if (_theme.MenuItem("Insert in Input", FontAwesomeIcon.Keyboard)) InsertText(segment.Text);
+        if (_theme.MenuItem("Copy Text", FontAwesomeIcon.Copy)) ImGui.SetClipboardText(segment.Text);
     }
 
-    private static void PopupHeader(string title, Vector4 color, uint iconId, bool hq)
+    private readonly record struct ItemLinkInfo(string Name, string Category, uint Icon, bool Known, bool Equippable, bool Craftable, bool Marketable);
+
+    private readonly Dictionary<uint, ItemLinkInfo> _itemInfo = new();
+
+    private ItemLinkInfo ItemInfoFor(ItemPayload payload)
     {
-        if (iconId > 0)
+        if (_itemInfo.TryGetValue(payload.RawItemId, out var info)) return info;
+
+        if (IsEventItem(payload))
         {
-            var icon = Service.TextureProvider.GetFromGameIcon(new GameIconLookup(iconId, hq)).GetWrapOrDefault();
-            if (icon != null)
-            {
-                var size = 24f * ImGuiHelpers.GlobalScale;
-                ImGui.Image(icon.Handle, new Vector2(size, size));
-                ImGui.SameLine(0, 8f);
-            }
+            var row = Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.EventItem>()?.GetRowOrDefault(payload.ItemId);
+            info = new ItemLinkInfo(row?.Name.ExtractText() ?? string.Empty, "Key Item", row?.Icon ?? 0, false, false, false, false);
+        }
+        else if (Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>()?.GetRowOrDefault(payload.ItemId) is { } row)
+        {
+            info = new ItemLinkInfo(
+                row.Name.ExtractText(),
+                row.ItemUICategory.ValueNullable?.Name.ExtractText() ?? "Item",
+                row.Icon,
+                true,
+                row.EquipSlotCategory.RowId != 0,
+                row.ItemSearchCategory.ValueNullable?.Category == 3,
+                row.ItemSearchCategory.RowId != 0);
+        }
+        else
+        {
+            info = new ItemLinkInfo(string.Empty, "Item", 0, false, false, false, false);
         }
 
-        ImGui.TextColored(color, title);
-        ImGui.Separator();
+        _itemInfo[payload.RawItemId] = info;
+        return info;
+    }
+
+    private IDalamudTextureWrap? ItemIcon(ItemPayload payload)
+    {
+        var icon = ItemInfoFor(payload).Icon;
+        return icon == 0
+            ? null
+            : Service.TextureProvider.GetFromGameIcon(new GameIconLookup(icon, payload.IsHQ)).GetWrapOrDefault();
     }
 
     private static bool IsEventItem(ItemPayload payload) => payload.RawItemId >= 2_000_000;
 
-    private static string ItemName(ContentSegment segment, ItemPayload payload)
+    private string ItemName(ContentSegment segment, ItemPayload payload)
     {
-        var sheetName = IsEventItem(payload)
-            ? Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.EventItem>()?.GetRowOrDefault(payload.ItemId)?.Name.ExtractText()
-            : Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>()?.GetRowOrDefault(payload.ItemId)?.Name.ExtractText();
-
+        var sheetName = ItemInfoFor(payload).Name;
         if (!string.IsNullOrEmpty(sheetName)) return sheetName;
 
         var text = segment.Text;

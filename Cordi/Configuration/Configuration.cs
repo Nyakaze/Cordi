@@ -34,6 +34,7 @@ public class Configuration : IPluginConfiguration
     public ThroughputStats Stats { get; set; } = new();
     public SlashCommandConfig SlashCommands { get; set; } = new();
     public bool LogsTabVisible { get; set; }
+    public HashSet<string> CollapsedNavSections { get; set; } = new();
 
 
     private const int CurrentVersion = 3;

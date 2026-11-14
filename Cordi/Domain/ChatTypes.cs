@@ -90,9 +90,9 @@ public static class ChatTypes
     })
     .ToArray();
 
-    public static readonly (string Group, bool Simple, XivChatType[] Types)[] SelectableGroups =
+    public static readonly (string Group, XivChatType[] Types)[] SelectableGroups =
     {
-        ("Chat", true, new[]
+        ("Chat", new[]
         {
             XivChatType.Say,
             XivChatType.Shout,
@@ -105,14 +105,14 @@ public static class ChatTypes
             XivChatType.NoviceNetwork,
             XivChatType.PvPTeam,
         }),
-        ("Linkshells", true, Linkshells),
-        ("Cross-world Linkshells", true, CrossWorldLinkshells),
-        ("Emotes", false, new[]
+        ("Linkshells", Linkshells),
+        ("Cross-world Linkshells", CrossWorldLinkshells),
+        ("Emotes", new[]
         {
             XivChatType.CustomEmote,
             XivChatType.StandardEmote,
         }),
-        ("Battle", false, new[]
+        ("Battle", new[]
         {
             XivChatType.Damage,
             XivChatType.Miss,
@@ -124,7 +124,7 @@ public static class ChatTypes
             XivChatType.GainDebuff,
             XivChatType.LoseDebuff,
         }),
-        ("Announcements", false, new[]
+        ("Announcements", new[]
         {
             XivChatType.FreeCompanyAnnouncement,
             XivChatType.FreeCompanyLoginLogout,
@@ -136,7 +136,7 @@ public static class ChatTypes
             XivChatType.PeriodicRecruitmentNotification,
             XivChatType.MessageBook,
         }),
-        ("Progress", false, new[]
+        ("Progress", new[]
         {
             XivChatType.LootNotice,
             XivChatType.LootRoll,
@@ -146,7 +146,7 @@ public static class ChatTypes
             XivChatType.GlamourNotifications,
             XivChatType.RetainerSale,
         }),
-        ("System", false, new[]
+        ("System", new[]
         {
             XivChatType.Echo,
             XivChatType.SystemMessage,

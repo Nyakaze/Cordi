@@ -25,36 +25,47 @@ public sealed class StatChips
         this.theme = theme;
     }
 
-    public float Draw(IReadOnlyList<StatChip> chips, Vector2 rightAnchor)
+    private readonly List<float> widths = new();
+
+    public float Measure(IReadOnlyList<StatChip> chips, bool compact)
+    {
+        float total = 0f;
+        for (int i = 0; i < chips.Count; i++)
+            total += MeasureWidth(chips[i], compact) + (i > 0 ? theme.Gap() : 0f);
+
+        return total;
+    }
+
+    public float Draw(IReadOnlyList<StatChip> chips, Vector2 rightAnchor, bool compact)
     {
         if (chips.Count == 0)
             return 0f;
 
         float height = theme.Scaled(UiTheme.StatChipHeight);
         float gap = theme.Gap();
-        var widths = new float[chips.Count];
         float total = 0f;
+        widths.Clear();
 
         for (int i = 0; i < chips.Count; i++)
         {
-            widths[i] = MeasureWidth(chips[i]);
+            widths.Add(MeasureWidth(chips[i], compact));
             total += widths[i] + (i > 0 ? gap : 0f);
         }
 
         float x = rightAnchor.X - total;
         for (int i = 0; i < chips.Count; i++)
         {
-            DrawChip(chips[i], new Vector2(x, rightAnchor.Y), widths[i], height, i);
+            DrawChip(chips[i], new Vector2(x, rightAnchor.Y), widths[i], height, i, compact);
             x += widths[i] + gap;
         }
 
         return total;
     }
 
-    private float MeasureWidth(StatChip chip)
+    private float MeasureWidth(StatChip chip, bool compact)
     {
         theme.ApplyFontScale(0.88f);
-        float labelWidth = ImGui.CalcTextSize(chip.Label).X;
+        float labelWidth = compact ? 0f : ImGui.CalcTextSize(chip.Label).X;
         theme.ApplyFontScale(1.25f);
         float valueWidth = ImGui.CalcTextSize(chip.Value).X;
         theme.ApplyFontScale();
@@ -63,7 +74,7 @@ public sealed class StatChips
         return theme.Scaled(30f) + textWidth + theme.PadX(2.4f);
     }
 
-    private void DrawChip(StatChip chip, Vector2 min, float width, float height, int index)
+    private void DrawChip(StatChip chip, Vector2 min, float width, float height, int index, bool compact)
     {
         var draw = ImGui.GetWindowDrawList();
         var max = min + new Vector2(width, height);
@@ -71,8 +82,8 @@ public sealed class StatChips
         ImGui.SetCursorScreenPos(min);
         ImGui.InvisibleButton($"##stat-chip-{index}", new Vector2(width, height));
         bool hovered = ImGui.IsItemHovered();
-        if (hovered && !string.IsNullOrEmpty(chip.Tooltip))
-            theme.Tooltip(chip.Tooltip);
+        if (hovered)
+            theme.Tooltip(compact ? $"{chip.Label}: {chip.Tooltip}" : chip.Tooltip);
 
         draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? theme.RowHover : theme.CardBg), theme.Radius(1.2f));
         draw.AddRect(min, max, ImGui.GetColorU32(theme.Border), theme.Radius(1.2f));
@@ -92,13 +103,17 @@ public sealed class StatChips
 
         float textX = tileMin.X + tile + theme.Gap(0.9f);
 
-        theme.ApplyFontScale(0.88f);
-        ImGui.SetCursorScreenPos(new Vector2(textX, min.Y + theme.Scaled(9f)));
-        using (ImRaii.PushColor(ImGuiCol.Text, theme.MutedText))
-            ImGui.TextUnformatted(chip.Label);
+        if (!compact)
+        {
+            theme.ApplyFontScale(0.88f);
+            ImGui.SetCursorScreenPos(new Vector2(textX, min.Y + theme.Scaled(9f)));
+            using (ImRaii.PushColor(ImGuiCol.Text, theme.MutedText))
+                ImGui.TextUnformatted(chip.Label);
+        }
 
         theme.ApplyFontScale(1.25f);
-        ImGui.SetCursorScreenPos(new Vector2(textX, min.Y + theme.Scaled(25f)));
+        float valueY = compact ? min.Y + (height - ImGui.GetTextLineHeight()) * 0.5f : min.Y + theme.Scaled(25f);
+        ImGui.SetCursorScreenPos(new Vector2(textX, valueY));
         ImGui.TextUnformatted(chip.Value);
         theme.ApplyFontScale();
     }

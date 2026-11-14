@@ -27,16 +27,27 @@ public sealed class AudioService
         _notifications = notifications;
     }
 
+    private const int DeviceCacheMs = 2000;
+    private static IReadOnlyList<DirectSoundDeviceInfo>? cachedDevices;
+    private static long devicesFetchedAt;
+
     public static IReadOnlyList<DirectSoundDeviceInfo> GetOutputDevices()
     {
+        var now = Environment.TickCount64;
+        if (cachedDevices != null && now - devicesFetchedAt < DeviceCacheMs)
+            return cachedDevices;
+
         try
         {
-            return DirectSoundOut.Devices.Where(device => device.Guid != Guid.Empty).ToList();
+            cachedDevices = DirectSoundOut.Devices.Where(device => device.Guid != Guid.Empty).ToList();
         }
         catch (Exception)
         {
-            return Array.Empty<DirectSoundDeviceInfo>();
+            cachedDevices = Array.Empty<DirectSoundDeviceInfo>();
         }
+
+        devicesFetchedAt = now;
+        return cachedDevices;
     }
 
     public static string DefaultDeviceLabel => "Primary Sound Driver";

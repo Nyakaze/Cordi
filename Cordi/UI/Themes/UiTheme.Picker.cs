@@ -117,6 +117,94 @@ public sealed partial class UiTheme
         });
     }
 
+    public IDisposable ContextMenuScope()
+    {
+        var style = ImRaii.PushStyle(ImGuiStyleVar.PopupRounding, Radius())
+            .Push(ImGuiStyleVar.WindowPadding, new Vector2(PadX(0.6f), PadY(0.6f)))
+            .Push(ImGuiStyleVar.WindowBorderSize, 1f * ImGuiHelpers.GlobalScale)
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(Gap(0.5f), Gap(0.25f)))
+            .Push(ImGuiStyleVar.SelectableTextAlign, new Vector2(0f, 0.5f));
+
+        var color = ImRaii.PushColor(ImGuiCol.PopupBg, PanelBg)
+            .Push(ImGuiCol.Border, WindowBorder)
+            .Push(ImGuiCol.Separator, Border)
+            .Push(ImGuiCol.HeaderHovered, RowHover)
+            .Push(ImGuiCol.HeaderActive, AccentSelected);
+
+        return new ActionDisposable(() =>
+        {
+            color.Dispose();
+            style.Dispose();
+        });
+    }
+
+    public bool MenuItem(string label, FontAwesomeIcon icon = FontAwesomeIcon.None)
+    {
+        float height = Scaled(ContextMenuRowHeight);
+        float pad = PadX(0.4f);
+        float iconColumn = icon == FontAwesomeIcon.None ? 0f : ImGui.GetFontSize() * NavIconColumnEm + Gap(0.5f);
+        var textSize = ImGui.CalcTextSize(label);
+        float width = MathF.Max(pad * 2f + iconColumn + textSize.X, ImGui.GetContentRegionAvail().X);
+
+        var min = ImGui.GetCursorScreenPos();
+        bool clicked = ImGui.InvisibleButton(label, new Vector2(width, height));
+        bool hovered = ImGui.IsItemHovered();
+        var max = min + new Vector2(width, height);
+        var draw = ImGui.GetWindowDrawList();
+
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            draw.AddRectFilled(min, max, ImGui.GetColorU32(ImGui.IsItemActive() ? AccentSelected : RowHover), Radius(0.6f));
+        }
+
+        if (icon != FontAwesomeIcon.None)
+            IconGlyph(new Vector2(min.X + pad, min.Y), new Vector2(iconColumn - Gap(0.5f), height), icon, hovered ? Accent : MutedText);
+
+        draw.AddText(
+            new Vector2(min.X + pad + iconColumn, min.Y + (height - textSize.Y) * 0.5f),
+            ImGui.GetColorU32(Text),
+            label);
+
+        if (clicked)
+            ImGui.CloseCurrentPopup();
+
+        return clicked;
+    }
+
+    public void MenuHeader(string title, Vector4 color, IDalamudTextureWrap? icon = null, string caption = "")
+    {
+        float iconSize = Scaled(ContextMenuIconSize);
+        var origin = ImGui.GetCursorScreenPos();
+        float textX = origin.X + PadX(0.4f);
+
+        if (icon != null)
+        {
+            ImGui.GetWindowDrawList().AddImageRounded(
+                icon.Handle, new Vector2(textX, origin.Y), new Vector2(textX + iconSize, origin.Y + iconSize),
+                Vector2.Zero, Vector2.One, 0xFFFFFFFF, Radius(0.4f));
+            textX += iconSize + Gap(0.8f);
+        }
+
+        float line = ImGui.GetTextLineHeight();
+        bool hasCaption = caption.Length > 0;
+        float block = hasCaption ? line * 2f : line;
+        float rowHeight = MathF.Max(icon != null ? iconSize : 0f, block);
+        float textY = origin.Y + (rowHeight - block) * 0.5f;
+
+        ImGui.SetCursorScreenPos(new Vector2(textX, textY));
+        ImGui.TextColored(color, title);
+
+        if (hasCaption)
+        {
+            ImGui.SetCursorScreenPos(new Vector2(textX, textY + line));
+            ImGui.TextColored(MutedText, caption);
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(origin.X, origin.Y + rowHeight + Gap(0.4f)));
+        ImGui.Separator();
+    }
+
     public int PickerMediaColumns(float width, float spacing) =>
         Math.Max(2, (int)((width + spacing) / (Scaled(GifPickerCellWidth) + spacing)));
 

@@ -51,6 +51,13 @@ public sealed partial class UiTheme
     public static readonly Vector4 ColorSuccessText = new(0.81f, 0.62f, 1.00f, 1f);
     public static readonly Vector4 ColorDanger = new(0.565f, 0.0f, 0.0f, 1f);
     public static readonly Vector4 ColorDangerText = new(1.0f, 0.4f, 0.4f, 1f);
+    public static readonly Vector4 ColorWarningText = new(1.0f, 0.8f, 0.2f, 1f);
+
+    public static readonly Vector4 LinkItem = new(0.80f, 0.90f, 1f, 1f);
+    public static readonly Vector4 LinkStatus = new(0.50f, 0.95f, 0.65f, 1f);
+    public static readonly Vector4 LinkMap = new(1f, 0.85f, 0.40f, 1f);
+    public static readonly Vector4 LinkQuest = new(1f, 0.78f, 0.45f, 1f);
+    public static readonly Vector4 LinkPlayer = new(0.70f, 0.85f, 1f, 1f);
     public static readonly Vector4 ColorCheckboxOn = new(0.35f, 0.75f, 0.45f, 1f);
 
     public static readonly Vector4 ColorOnline = new(0.24f, 0.85f, 0.47f, 1f);
@@ -67,7 +74,6 @@ public sealed partial class UiTheme
     public static readonly Vector4 SpoilerFillHover = new(0.18f, 0.18f, 0.21f, 1f);
 
     public static float GlobalFontScale = 1.0f;
-    public static bool GlobalFontBold = false;
     public static readonly Vector4 DefaultAccent = new(0.486f, 0.227f, 0.929f, 1f);
 
     public static Vector4 GlobalAccent = DefaultAccent;
@@ -116,10 +122,19 @@ public sealed partial class UiTheme
 
     public const float SidebarWidth = 210f;
     public const float NavItemHeight = 36f;
+    public const float NavIconColumnEm = 1.25f;
+    public const float SidebarFooterHeight = 96f;
+    public const float SidebarBrandTile = 38f;
+    public const float SidebarBotCardHeight = 48f;
+    public const float SidebarBotTile = 28f;
+    public const float SidebarLinkButtonHeight = 30f;
     public const float SettingsRowHeight = 56f;
     public const float IconTileSize = 34f;
     public const float StatChipHeight = 56f;
     public const float ControlHeight = 34f;
+    public const float SubTabHeight = 32f;
+    public const float AccentSwatchSize = 26f;
+    public const float SearchMinWidth = 260f;
     public const float ToggleWidth = 42f;
     public const float ToggleHeight = 22f;
     public const float TooltipCursorOffset = 24f;
@@ -138,6 +153,15 @@ public sealed partial class UiTheme
     public const int GifIconMinSize = 12;
     public const int GifIconMaxSize = 32;
     public const float ConfirmDialogWidth = 380f;
+    public const int SpotlightDurationMs = 2200;
+    public const int SpotlightPulseMs = 700;
+    public const float ContextMenuRowHeight = 26f;
+    public const float ContextMenuIconSize = 32f;
+    public const float LinkChipAlpha = 0.12f;
+    public const float LinkChipHoverAlpha = 0.28f;
+    public const float LinkChipBorderAlpha = 0.40f;
+    public const float LinkTooltipIconSize = 28f;
+    public const float LinkTooltipWrapWidth = 320f;
 
     public float Radius(float mul = 1f) => RadiusBase * ImGuiHelpers.GlobalScale * mul;
     public float PadX(float mul = 1f) => PadBase * ImGuiHelpers.GlobalScale * mul;

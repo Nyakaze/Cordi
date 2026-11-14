@@ -72,7 +72,6 @@ public sealed partial class ConfigWindow : Window, IDisposable
         SettingsCatalog.Register(searchIndex);
 
         UiTheme.GlobalFontScale = config.Font.GlobalScale;
-        UiTheme.GlobalFontBold = config.Font.Bold;
 
         SizeConstraints = new WindowSizeConstraints
         {
@@ -97,14 +96,12 @@ public sealed partial class ConfigWindow : Window, IDisposable
 
         theme.ApplyFontScale();
 
-        var sections = BuildNavSections();
-        searchIndex.Rebuild(sections);
-
+        var sections = NavSections();
         var page = ResolvePage(sections, selectedPageId);
 
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(theme.Gap(), theme.Gap(0.6f))))
         {
-            var navigated = sidebar.Draw(sections, selectedPageId, BuildFooterState());
+            var navigated = sidebar.Draw(sections, selectedPageId, BuildFooterState(), config.CollapsedNavSections, config.Save);
             if (navigated != null)
                 selectedPageId = navigated;
 
@@ -129,6 +126,7 @@ public sealed partial class ConfigWindow : Window, IDisposable
                 {
                     selectedPageId = target.PageId;
                     ResolveTab(target.PageId)?.SelectSubTab(target.SubTab);
+                    SettingsRow.Spotlight(target.Label);
                 }
 
                 return;

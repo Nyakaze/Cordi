@@ -1,7 +1,9 @@
+using System;
 using Cordi.Domain;
 using Cordi.Services.Chatbox;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text;
+using Dalamud.Interface;
 
 namespace Cordi.UI.Panels;
 
@@ -12,11 +14,11 @@ public sealed partial class ChatboxSurface
         var world = player.ResolveWorldName();
         var full = world.Length > 0 ? $"{player.Name}@{world}" : player.Name;
 
-        PopupHeader(full, DefaultLinkColor(GameLinkKind.Player), 0, false);
+        _theme.MenuHeader(player.Name, DefaultLinkColor(GameLinkKind.Player), caption: world.Length > 0 ? world : string.Empty);
 
         DrawConversationEntry(player, world);
 
-        if (ImGui.Selectable("Send Tell")) InsertText($"/tell {full} ");
+        if (_theme.MenuItem("Send Tell", FontAwesomeIcon.CommentDots)) InsertText($"/tell {full} ");
 
         DrawReplyEntry();
 
@@ -24,26 +26,33 @@ public sealed partial class ChatboxSurface
         {
             DrawPartyEntries(player);
 
-            if (ChatboxPlayerActions.IsMentor() && ImGui.Selectable("Invite to Novice Network"))
+            if (ChatboxPlayerActions.IsMentor() && _theme.MenuItem("Invite to Novice Network", FontAwesomeIcon.Leaf))
                 ChatboxPlayerActions.InviteToNoviceNetwork(player);
 
-            if (ChatboxPlayerActions.CanMute(player) && ImGui.Selectable("Add to Mute List"))
+            if (ChatboxPlayerActions.CanMute(player) && _theme.MenuItem("Add to Mute List", FontAwesomeIcon.VolumeMute))
                 ChatboxPlayerActions.AddToMuteList(player);
         }
 
         if (player.IsNearby)
         {
-            if (ImGui.Selectable("Target")) ChatboxPlayerActions.Target(player);
-            if (ImGui.Selectable("Examine")) ChatboxPlayerActions.Examine(player);
+            if (_theme.MenuItem("Target", FontAwesomeIcon.Crosshairs)) ChatboxPlayerActions.Target(player);
+            if (_theme.MenuItem("Examine", FontAwesomeIcon.Eye)) ChatboxPlayerActions.Examine(player);
         }
 
-        if (ChatboxPlayerActions.CanOpenAdventurerPlate(player) && ImGui.Selectable("Adventurer Plate"))
+        if (ChatboxPlayerActions.CanOpenAdventurerPlate(player) && _theme.MenuItem("Adventurer Plate", FontAwesomeIcon.IdCard))
             ChatboxPlayerActions.OpenAdventurerPlate(player);
 
         ImGui.Separator();
 
-        if (ImGui.Selectable("Insert in Input")) InsertText(player.Name);
-        if (ImGui.Selectable("Copy Name")) ImGui.SetClipboardText(full);
+        if (_theme.MenuItem("Insert in Input", FontAwesomeIcon.Keyboard)) InsertText(player.Name);
+        if (_theme.MenuItem("Copy Name", FontAwesomeIcon.Copy)) ImGui.SetClipboardText(full);
+
+        if (world.Length == 0) return;
+
+        ImGui.Separator();
+
+        if (_theme.MenuItem("Search on the Lodestone", FontAwesomeIcon.Globe))
+            OpenLink($"https://na.finalfantasyxiv.com/lodestone/character/?q={Uri.EscapeDataString(player.Name)}&worldname={Uri.EscapeDataString(world)}");
     }
 
     private void DrawConversationEntry(Player player, string world)
@@ -51,7 +60,7 @@ public sealed partial class ChatboxSurface
         if (!Chatbox.CanOpenConversationWith(player.Name, world)) return;
 
         var label = Chatbox.ConversationsInOwnWindow ? "Open DM in a Window" : "Open DM in the Chatbox";
-        if (!ImGui.Selectable(label)) return;
+        if (!_theme.MenuItem(label, FontAwesomeIcon.Envelope)) return;
 
         Chatbox.OpenConversationFor(player.Name, world);
     }
@@ -61,26 +70,26 @@ public sealed partial class ChatboxSurface
         var type = _linkPopupChatType;
         if (type == XivChatType.None || !ChatboxService.IsSendTargetAvailable(type)) return;
 
-        if (!ImGui.Selectable($"Reply in {ChatboxService.LabelFor(type)}")) return;
+        if (!_theme.MenuItem($"Reply in {ChatboxService.LabelFor(type)}", FontAwesomeIcon.Reply)) return;
 
         Config.LastSendChatType = type;
         _plugin.Config.Save();
         _focusInput = true;
     }
 
-    private static void DrawPartyEntries(Player player)
+    private void DrawPartyEntries(Player player)
     {
         if (!ChatboxPlayerActions.IsPartyLeader()) return;
 
         var member = ChatboxPlayerActions.FindPartyMember(player);
         if (member != null)
         {
-            if (ImGui.Selectable("Promote")) ChatboxPlayerActions.Promote(player, (ulong)member.ContentId);
-            if (ImGui.Selectable("Kick from Party")) ChatboxPlayerActions.Kick(player, (ulong)member.ContentId);
+            if (_theme.MenuItem("Promote", FontAwesomeIcon.Crown)) ChatboxPlayerActions.Promote(player, (ulong)member.ContentId);
+            if (_theme.MenuItem("Kick from Party", FontAwesomeIcon.UserMinus)) ChatboxPlayerActions.Kick(player, (ulong)member.ContentId);
             return;
         }
 
         if (!ChatboxPlayerActions.CanInviteToParty(player)) return;
-        if (ImGui.Selectable("Invite to Party")) ChatboxPlayerActions.InviteToParty(player);
+        if (_theme.MenuItem("Invite to Party", FontAwesomeIcon.UserPlus)) ChatboxPlayerActions.InviteToParty(player);
     }
 }

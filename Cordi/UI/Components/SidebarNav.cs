@@ -18,12 +18,17 @@ public sealed class SidebarNav
         this.theme = theme;
     }
 
-    public string? Draw(IReadOnlyList<NavSection> sections, string selectedId, SidebarFooterState footer)
+    public string? Draw(
+        IReadOnlyList<NavSection> sections,
+        string selectedId,
+        SidebarFooterState footer,
+        ISet<string> collapsed,
+        Action onCollapseChanged)
     {
         string? clicked = null;
 
         float width = theme.Scaled(UiTheme.SidebarWidth);
-        float footerHeight = theme.Scaled(96f);
+        float footerHeight = theme.Scaled(UiTheme.SidebarFooterHeight);
 
         using (ImRaii.PushColor(ImGuiCol.ChildBg, theme.SidebarBg))
         using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, theme.Radius(1.2f)))
@@ -49,15 +54,27 @@ public sealed class SidebarNav
                         if (section.Items.Count == 0)
                             continue;
 
-                        DrawSectionLabel(section.Label);
+                        bool isCollapsed = collapsed.Contains(section.Label);
+
+                        if (DrawSectionLabel(section, isCollapsed))
+                        {
+                            if (!collapsed.Remove(section.Label))
+                                collapsed.Add(section.Label);
+
+                            onCollapseChanged();
+                        }
 
                         foreach (var item in section.Items)
                         {
-                            if (DrawItem(item, item.Id == selectedId))
+                            bool active = item.Id == selectedId;
+                            if (isCollapsed && !active)
+                                continue;
+
+                            if (DrawItem(item, active))
                                 clicked = item.Id;
                         }
 
-                        theme.SpacerY(0.75f);
+                        theme.SpacerY(isCollapsed ? 0.25f : 0.75f);
                     }
                 }
             }
@@ -73,7 +90,7 @@ public sealed class SidebarNav
     {
         var draw = ImGui.GetWindowDrawList();
         var origin = ImGui.GetCursorScreenPos();
-        float tile = theme.Scaled(38f);
+        float tile = theme.Scaled(UiTheme.SidebarBrandTile);
 
         draw.AddRectFilled(origin, origin + new Vector2(tile, tile), ImGui.GetColorU32(theme.AccentSoft), theme.Radius(1.2f));
 
@@ -106,15 +123,42 @@ public sealed class SidebarNav
         draw.AddLine(p, new Vector2(p.X + w, p.Y), ImGui.GetColorU32(theme.Border), 1f * ImGuiHelpers.GlobalScale);
     }
 
-    private void DrawSectionLabel(string label)
+    private bool DrawSectionLabel(NavSection section, bool collapsed)
     {
         theme.SpacerY(0.5f);
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + theme.PadX(0.6f));
+
+        var min = ImGui.GetCursorScreenPos();
+        float width = ImGui.GetContentRegionAvail().X;
+
         theme.ApplyFontScale(0.82f);
-        using (ImRaii.PushColor(ImGuiCol.Text, theme.FaintText))
-            ImGui.TextUnformatted(label.ToUpperInvariant());
+        float line = ImGui.GetTextLineHeight();
+        float height = line + theme.Gap(0.5f);
+
+        bool clicked = ImGui.InvisibleButton($"##nav-section-{section.Label}", new Vector2(width, height));
+        bool hovered = ImGui.IsItemHovered();
+        if (hovered)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+        var color = hovered ? theme.MutedText : theme.FaintText;
+        float textY = min.Y + (height - line) * 0.5f;
+
+        using (ImRaii.PushColor(ImGuiCol.Text, color))
+        {
+            ImGui.SetCursorScreenPos(new Vector2(min.X + theme.PadX(0.6f), textY));
+            ImGui.TextUnformatted(section.Caption);
+
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                var glyph = (collapsed ? FontAwesomeIcon.ChevronRight : FontAwesomeIcon.ChevronDown).ToIconString();
+                var size = ImGui.CalcTextSize(glyph);
+                ImGui.SetCursorScreenPos(new Vector2(min.X + width - theme.PadX(0.6f) - size.X, min.Y + (height - size.Y) * 0.5f));
+                ImGui.TextUnformatted(glyph);
+            }
+        }
+
         theme.ApplyFontScale();
-        theme.SpacerY(0.35f);
+        ImGui.SetCursorScreenPos(new Vector2(min.X, min.Y + height + theme.Gap(0.15f)));
+        return clicked;
     }
 
     private bool DrawItem(NavItem item, bool active)
@@ -146,16 +190,19 @@ public sealed class SidebarNav
 
         using (ImRaii.PushColor(ImGuiCol.Text, textColor))
         {
+            float iconColumn;
+
             using (ImRaii.PushFont(UiBuilder.IconFont))
             {
                 var glyph = item.Icon.ToIconString();
                 var size = ImGui.CalcTextSize(glyph);
-                ImGui.SetCursorScreenPos(new Vector2(min.X + theme.PadX(1f), min.Y + (height - size.Y) * 0.5f));
+                iconColumn = ImGui.GetFontSize() * UiTheme.NavIconColumnEm;
+                ImGui.SetCursorScreenPos(new Vector2(min.X + theme.PadX(1f) + (iconColumn - size.X) * 0.5f, min.Y + (height - size.Y) * 0.5f));
                 ImGui.TextUnformatted(glyph);
             }
 
             var labelSize = ImGui.CalcTextSize(item.Label);
-            ImGui.SetCursorScreenPos(new Vector2(min.X + theme.PadX(1f) + theme.Scaled(26f), min.Y + (height - labelSize.Y) * 0.5f));
+            ImGui.SetCursorScreenPos(new Vector2(min.X + theme.PadX(1f) + iconColumn + theme.Gap(0.75f), min.Y + (height - labelSize.Y) * 0.5f));
             ImGui.TextUnformatted(item.Label);
         }
 
@@ -167,7 +214,7 @@ public sealed class SidebarNav
     {
         var draw = ImGui.GetWindowDrawList();
         float width = ImGui.GetContentRegionAvail().X;
-        float cardHeight = theme.Scaled(48f);
+        float cardHeight = theme.Scaled(UiTheme.SidebarBotCardHeight);
 
         var min = ImGui.GetCursorScreenPos();
         bool clicked = ImGui.InvisibleButton("##nav-bot-card", new Vector2(width, cardHeight));
@@ -181,7 +228,7 @@ public sealed class SidebarNav
         draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? theme.RowHover : theme.CardBg), theme.Radius());
         draw.AddRect(min, max, ImGui.GetColorU32(theme.Border), theme.Radius());
 
-        float tile = theme.Scaled(28f);
+        float tile = theme.Scaled(UiTheme.SidebarBotTile);
         var tileMin = new Vector2(min.X + theme.PadX(0.6f), min.Y + (cardHeight - tile) * 0.5f);
         draw.AddRectFilled(tileMin, tileMin + new Vector2(tile, tile), ImGui.GetColorU32(theme.AccentSoft), theme.Radius(0.8f));
 
@@ -221,7 +268,7 @@ public sealed class SidebarNav
     private void DrawLinkButton(string id, FontAwesomeIcon icon, string tooltip, Vector2 min, float width, Action? onClick)
     {
         var draw = ImGui.GetWindowDrawList();
-        float height = theme.Scaled(30f);
+        float height = theme.Scaled(UiTheme.SidebarLinkButtonHeight);
 
         ImGui.SetCursorScreenPos(min);
         bool clicked = ImGui.InvisibleButton(id, new Vector2(width, height));

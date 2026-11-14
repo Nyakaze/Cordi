@@ -473,6 +473,29 @@ public sealed class ChatboxInlineFlow
         return hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
     }
 
+    public bool LinkChip(string text, IDalamudTextureWrap? icon, Vector4 color, out bool hovered)
+    {
+        hovered = false;
+        if (!_active) return false;
+
+        var iconSpace = _theme.LinkChipIconSpace(icon != null);
+        var width = _theme.ChipInlineWidth(text) + iconSpace;
+
+        EnsureRoom(width);
+        var position = Place(width, _lineHeight);
+        var textBounds = _theme.ChipInlineBounds(text, position, _lineHeight);
+        var bounds = new UiRect(textBounds.Min, textBounds.Max + new Vector2(iconSpace, 0f));
+
+        hovered = ImGui.IsMouseHoveringRect(bounds.Min, bounds.Max);
+
+        if (bounds.Min.Y > _clipBottom || bounds.Max.Y < _clipTop) return false;
+
+        _theme.LinkChip(_draw, bounds, text, icon, color, hovered);
+
+        if (hovered) AnyHovered = true;
+        return hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
+    }
+
     public bool Link(string text, Vector4 color, bool outlined = false)
     {
         if (!_active) return false;

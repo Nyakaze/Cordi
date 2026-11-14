@@ -406,7 +406,7 @@ public partial class ChatboxTab
             Chips.Draw(
                 "translation-types",
                 innerWidth,
-                BuildSelectableChatGroups(true),
+                SelectableChatGroups(),
                 key => IsTranslationChatKeySelected(key),
                 ToggleTranslationChatKey,
                 SetTranslationChatKeys);

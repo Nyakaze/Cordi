@@ -26,7 +26,10 @@ public sealed partial class ConfigWindow
         float chipsWidth = 0f;
 
         if (chips.Count > 0)
-            chipsWidth = statChips.Draw(chips, new Vector2(origin.X + availWidth, chipTop));
+        {
+            bool compact = availWidth - statChips.Measure(chips, false) - theme.Gap(2f) < theme.Scaled(UiTheme.SearchMinWidth);
+            chipsWidth = statChips.Draw(chips, new Vector2(origin.X + availWidth, chipTop), compact);
+        }
 
         float searchWidth = availWidth - chipsWidth - theme.Gap(2f);
         float maxSearchWidth = theme.Scaled(320f);
@@ -42,10 +45,21 @@ public sealed partial class ConfigWindow
         ImGui.SetCursorScreenPos(new Vector2(origin.X, chipTop + theme.Scaled(UiTheme.StatChipHeight) + theme.Gap(0.6f)));
     }
 
+    private (bool Messages, bool Peers, bool Emotes, long MessageCount, long PeerCount, long EmoteCount) statChipKey;
+    private IReadOnlyList<StatChip>? statChipCache;
+
     private IReadOnlyList<StatChip> BuildStatChips()
     {
         var stats = config.Stats;
+        var key = (config.Chat.Mappings.Count > 0, config.Peeper.Enabled, config.EmoteLog.Enabled,
+            stats.TotalMessages, stats.TotalPeepsTracked, stats.TotalEmotesTracked);
+
+        if (statChipCache != null && key == statChipKey)
+            return statChipCache;
+
+        statChipKey = key;
         var chips = new List<StatChip>();
+        statChipCache = chips;
 
         if (config.Chat.Mappings.Count > 0)
         {

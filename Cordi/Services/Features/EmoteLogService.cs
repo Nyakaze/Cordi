@@ -143,11 +143,11 @@ public class EmoteLogService : IDisposable
             || text.Contains(localPlayer.Name.TextValue, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void LogEmote(IPlayerCharacter player, string emoteName, string emoteCommand, bool isCustom = false)
+    private void LogEmote(IPlayerCharacter player, string emoteName, string emoteCommand, bool isCustom = false) =>
+        RecordEmote(Player.FromGameObject(player), player.Name.ToString(), player.HomeWorld.Value.Name.ToString(), emoteName, emoteCommand, isCustom);
+
+    private void RecordEmote(Player interned, string playerName, string playerWorld, string emoteName, string emoteCommand, bool isCustom, bool simulated = false)
     {
-        var playerName = player.Name.ToString();
-        var playerWorld = player.HomeWorld.Value.Name.ToString();
-        var interned = Player.FromGameObject(player);
 
         EmoteEvent entry;
         bool collapsed;
@@ -193,8 +193,11 @@ public class EmoteLogService : IDisposable
         {
             _log.Info(LogSource, $"{entry.User}@{entry.World} used {entry.EmoteName} ({entry.Command})");
 
-            _config.Stats.IncrementEmotesTracked();
-            _config.Stats.RecordEmote(playerName, playerWorld);
+            if (!simulated)
+            {
+                _config.Stats.IncrementEmotesTracked();
+                _config.Stats.RecordEmote(playerName, playerWorld);
+            }
 
             var blacklistEntry = _config.EmoteLog.Blacklist.FirstOrDefault(x => x.Name == playerName && x.World == playerWorld);
             if (blacklistEntry?.DisableDiscord == true) return;
@@ -217,13 +220,8 @@ public class EmoteLogService : IDisposable
         return -1;
     }
 
-    public void SimulateEmote(string name, string world, string emoteName, string command)
-    {
-        _log.FireAndForget(
-            _discordNotifier.ProcessDiscordEmote(Player.FromNameWorld(name, world), emoteName, command),
-            LogSource,
-            $"Failed to relay the simulated {emoteName} emote to Discord");
-    }
+    public void SimulateEmote(string name, string world, string emoteName, string command) =>
+        RecordEmote(Player.FromNameWorld(name, world), name, world, emoteName, command, false, simulated: true);
 
     public void PerformEmoteBack(string targetName, string targetWorld, string command, ulong targetId = 0, bool keepTarget = false, bool keepRotation = false)
     {

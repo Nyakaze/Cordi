@@ -1,21 +1,40 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using Cordi.Core;
 using Cordi.Services;
+using Cordi.UI.Components;
 using Cordi.UI.Themes;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 namespace Cordi.UI.Tabs;
 
 public class LogsTab : ConfigTabBase
 {
+    private const string AllSources = "";
+    private const float RowSpacing = 2f;
+
+    private static readonly DropdownItem[] LevelItems =
+    {
+        new() { Key = nameof(CordiLogLevel.Debug), Label = "Debug" },
+        new() { Key = nameof(CordiLogLevel.Info), Label = "Info" },
+        new() { Key = nameof(CordiLogLevel.Warning), Label = "Warning" },
+        new() { Key = nameof(CordiLogLevel.Error), Label = "Error" },
+    };
+
     private string _searchText = string.Empty;
-    private string _selectedSource = string.Empty; // empty = all
+    private string _selectedSource = AllSources;
     private CordiLogLevel _minLevel = CordiLogLevel.Debug;
     private bool _autoScroll = true;
+
+    private readonly List<LogRow> _rows = new();
+    private readonly List<DropdownItem> _sourceItems = new();
+    private long _builtVersion = -1;
+    private string _builtSearch = string.Empty;
+    private string _builtSource = AllSources;
+    private CordiLogLevel _builtLevel = CordiLogLevel.Debug;
 
     public override string Label => "Logs";
 
@@ -26,158 +45,137 @@ public class LogsTab : ConfigTabBase
         var logService = plugin.LogService;
         if (logService == null) return;
 
+        RebuildIfStale(logService);
+
         theme.SpacerY(0.5f);
-
-        // --- Toolbar ---
         DrawToolbar(logService);
-
         theme.SpacerY(0.5f);
         ImGui.Separator();
         theme.SpacerY(0.5f);
+        DrawLogEntries();
+    }
 
-        // --- Log entries ---
-        DrawLogEntries(logService);
+    private void RebuildIfStale(CordiLogService logService)
+    {
+        var version = logService.Version;
+        if (version == _builtVersion
+            && _builtSearch == _searchText
+            && _builtSource == _selectedSource
+            && _builtLevel == _minLevel)
+            return;
+
+        _builtVersion = version;
+        _builtSearch = _searchText;
+        _builtSource = _selectedSource;
+        _builtLevel = _minLevel;
+
+        var entries = logService.GetEntries();
+        var sources = new SortedSet<string>(StringComparer.Ordinal);
+        _rows.Clear();
+
+        foreach (var entry in entries)
+        {
+            sources.Add(entry.Source);
+
+            if (entry.Level < _minLevel) continue;
+            if (_selectedSource.Length > 0 && entry.Source != _selectedSource) continue;
+            if (_searchText.Length > 0
+                && !entry.Message.Contains(_searchText, StringComparison.OrdinalIgnoreCase)
+                && !entry.Source.Contains(_searchText, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            _rows.Add(new LogRow(
+                entry.Level,
+                entry.Timestamp.ToString("HH:mm:ss.fff"),
+                $"[{LevelTag(entry.Level)}]",
+                $"[{entry.Source}]",
+                entry.Message.ReplaceLineEndings(" ")));
+        }
+
+        _sourceItems.Clear();
+        _sourceItems.Add(new DropdownItem { Key = AllSources, Label = "All sources" });
+        foreach (var source in sources)
+            _sourceItems.Add(new DropdownItem { Key = source, Label = source });
     }
 
     private void DrawToolbar(CordiLogService logService)
     {
-        // Search
-        ImGui.TextColored(theme.MutedText, "Search");
-        ImGui.SameLine();
-        using (ImRaii.ItemWidth(200))
-        {
-            ImGui.InputText("##log-search", ref _searchText, 256);
-        }
+        var origin = ImGui.GetCursorScreenPos();
+        float controlHeight = theme.Scaled(UiTheme.ControlHeight);
+        float x = origin.X;
 
-        ImGui.SameLine(0, 15);
+        theme.TextInput("##log-search", new Vector2(x, origin.Y), theme.Scaled(220f), ref _searchText, 256, "Search logs");
+        x += theme.Scaled(220f) + theme.Gap();
 
-        // Source filter
-        ImGui.TextColored(theme.MutedText, "Source");
-        ImGui.SameLine();
-        var sources = logService.GetSources();
-        sources.Insert(0, "(All)");
-        int currentIdx = string.IsNullOrEmpty(_selectedSource) ? 0 : sources.IndexOf(_selectedSource);
-        if (currentIdx < 0) currentIdx = 0;
+        ImGui.SetCursorScreenPos(new Vector2(x, origin.Y));
+        theme.OptionPicker("log-source", _selectedSource, _sourceItems, key => _selectedSource = key, theme.Scaled(160f));
+        x += theme.Scaled(160f) + theme.Gap();
 
-        using (ImRaii.ItemWidth(150))
-        {
-            if (ImGui.BeginCombo("##log-source", sources[currentIdx]))
-            {
-                for (int i = 0; i < sources.Count; i++)
-                {
-                    bool selected = i == currentIdx;
-                    if (ImGui.Selectable(sources[i], selected))
-                    {
-                        _selectedSource = i == 0 ? string.Empty : sources[i];
-                    }
-                    if (selected) ImGui.SetItemDefaultFocus();
-                }
-                ImGui.EndCombo();
-            }
-        }
+        ImGui.SetCursorScreenPos(new Vector2(x, origin.Y));
+        theme.OptionPicker("log-level", _minLevel.ToString(), LevelItems,
+            key => _minLevel = Enum.Parse<CordiLogLevel>(key), theme.Scaled(120f));
+        x += theme.Scaled(120f) + theme.Gap(1.5f);
 
-        ImGui.SameLine(0, 15);
+        var toggle = theme.ToggleSize();
+        theme.ToggleSwitch("##log-autoscroll", new Vector2(x, origin.Y + (controlHeight - toggle.Y) * 0.5f), ref _autoScroll);
+        x += toggle.X + theme.Gap(0.6f);
 
-        // Level filter
-        ImGui.TextColored(theme.MutedText, "Level");
-        ImGui.SameLine();
-        var levels = Enum.GetNames(typeof(CordiLogLevel));
-        int levelIdx = (int)_minLevel;
-        using (ImRaii.ItemWidth(100))
-        {
-            if (ImGui.BeginCombo("##log-level", levels[levelIdx]))
-            {
-                for (int i = 0; i < levels.Length; i++)
-                {
-                    bool selected = i == levelIdx;
-                    if (ImGui.Selectable(levels[i], selected))
-                    {
-                        _minLevel = (CordiLogLevel)i;
-                    }
-                    if (selected) ImGui.SetItemDefaultFocus();
-                }
-                ImGui.EndCombo();
-            }
-        }
+        float textHeight = ImGui.GetTextLineHeight();
+        ImGui.SetCursorScreenPos(new Vector2(x, origin.Y + (controlHeight - textHeight) * 0.5f));
+        theme.MutedLabel("Auto-scroll");
+        x += ImGui.CalcTextSize("Auto-scroll").X + theme.Gap(1.5f);
 
-        ImGui.SameLine(0, 15);
-
-        // Auto-scroll toggle
-        ImGui.Checkbox("Auto-scroll", ref _autoScroll);
-
-        ImGui.SameLine(0, 15);
-
-        // Clear button
-        if (theme.SecondaryButton("Clear", new Vector2(60, 0)))
-        {
+        ImGui.SetCursorScreenPos(new Vector2(x, origin.Y));
+        if (theme.SecondaryButton("Clear", new Vector2(theme.Scaled(70f), controlHeight)))
             logService.Clear();
-        }
         theme.HoverHandIfItem();
+
+        ImGui.SetCursorScreenPos(new Vector2(origin.X, origin.Y + controlHeight));
+        ImGui.Dummy(Vector2.Zero);
     }
 
-    private void DrawLogEntries(CordiLogService logService)
+    private void DrawLogEntries()
     {
-        var entries = logService.GetEntries();
-
-        // Apply filters
-        var filtered = entries.Where(e => e.Level >= _minLevel);
-
-        if (!string.IsNullOrEmpty(_selectedSource))
-            filtered = filtered.Where(e => e.Source == _selectedSource);
-
-        if (!string.IsNullOrEmpty(_searchText))
-        {
-            var search = _searchText;
-            filtered = filtered.Where(e =>
-                e.Message.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                e.Source.Contains(search, StringComparison.OrdinalIgnoreCase));
-        }
-
-        var list = filtered.ToList();
-
         using var child = ImRaii.Child("##log-entries", new Vector2(0, 0), true);
         if (!child.Success) return;
 
-        // Use clipper for performance with large lists
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2));
-        for (int i = 0; i < list.Count; i++)
-        {
-            var entry = list[i];
-            DrawLogEntry(entry);
-        }
-        ImGui.PopStyleVar();
+        float spacing = RowSpacing * ImGuiHelpers.GlobalScale;
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(theme.Gap(), spacing)))
+            ImGuiClip.ClippedDraw(_rows, DrawLogEntry, ImGui.GetTextLineHeight() + spacing);
 
-        if (_autoScroll && ImGui.GetScrollY() >= ImGui.GetScrollMaxY() - 20)
+        if (_autoScroll && ImGui.GetScrollY() >= ImGui.GetScrollMaxY() - theme.Scaled(20f))
             ImGui.SetScrollHereY(1.0f);
     }
 
-    private void DrawLogEntry(CordiLogEntry entry)
+    private void DrawLogEntry(LogRow row)
     {
-        var levelColor = entry.Level switch
-        {
-            CordiLogLevel.Debug => theme.MutedText,
-            CordiLogLevel.Info => theme.Text,
-            CordiLogLevel.Warning => new Vector4(1.0f, 0.8f, 0.2f, 1.0f),
-            CordiLogLevel.Error => new Vector4(0.9f, 0.2f, 0.2f, 1.0f),
-            _ => theme.Text,
-        };
+        var levelColor = LevelColor(row.LevelValue);
 
-        var timeStr = entry.Timestamp.ToString("HH:mm:ss.fff");
-        var levelStr = entry.Level switch
-        {
-            CordiLogLevel.Debug => "DBG",
-            CordiLogLevel.Info => "INF",
-            CordiLogLevel.Warning => "WRN",
-            CordiLogLevel.Error => "ERR",
-            _ => "???",
-        };
-
-        ImGui.TextColored(theme.MutedText, timeStr);
-        ImGui.SameLine(0, 8);
-        ImGui.TextColored(levelColor, $"[{levelStr}]");
-        ImGui.SameLine(0, 8);
-        ImGui.TextColored(theme.Accent, $"[{entry.Source}]");
-        ImGui.SameLine(0, 8);
-        ImGui.TextColored(entry.Level >= CordiLogLevel.Warning ? levelColor : theme.Text, entry.Message);
+        ImGui.TextColored(theme.MutedText, row.Time);
+        ImGui.SameLine();
+        ImGui.TextColored(levelColor, row.Level);
+        ImGui.SameLine();
+        ImGui.TextColored(theme.Accent, row.Source);
+        ImGui.SameLine();
+        ImGui.TextColored(row.LevelValue >= CordiLogLevel.Warning ? levelColor : theme.Text, row.Message);
     }
+
+    private Vector4 LevelColor(CordiLogLevel level) => level switch
+    {
+        CordiLogLevel.Debug => theme.MutedText,
+        CordiLogLevel.Warning => UiTheme.ColorWarningText,
+        CordiLogLevel.Error => UiTheme.ColorDangerText,
+        _ => theme.Text,
+    };
+
+    private static string LevelTag(CordiLogLevel level) => level switch
+    {
+        CordiLogLevel.Debug => "DBG",
+        CordiLogLevel.Info => "INF",
+        CordiLogLevel.Warning => "WRN",
+        CordiLogLevel.Error => "ERR",
+        _ => "???",
+    };
+
+    private readonly record struct LogRow(CordiLogLevel LevelValue, string Time, string Level, string Source, string Message);
 }

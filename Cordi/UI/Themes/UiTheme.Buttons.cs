@@ -219,6 +219,25 @@ public sealed partial class UiTheme
         return clicked;
     }
 
+    public bool GhostIconButton(string id, Vector2 size, FontAwesomeIcon icon, string tooltip = "")
+    {
+        var min = ImGui.GetCursorScreenPos();
+        bool clicked = ImGui.InvisibleButton(id, size);
+        bool hovered = ImGui.IsItemHovered();
+        var fill = ImGui.IsItemActive() ? FrameBgActive : hovered ? FrameBgHover : FrameBg;
+
+        ImGui.GetWindowDrawList().AddRectFilled(min, min + size, ImGui.GetColorU32(fill), Radius());
+        IconGlyph(min, size, icon, Text);
+
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Tooltip(tooltip);
+        }
+
+        return clicked;
+    }
+
     public bool GifIconButton(string id, string tooltip = "")
     {
         var height = ImGui.GetFrameHeight();

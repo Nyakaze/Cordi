@@ -20,6 +20,10 @@ public class EmoteLogPanel
     private readonly Configuration.Configuration _config;
     private readonly EmoteLogService _emoteLog;
     private readonly UiTheme _theme;
+    private readonly List<RowSegment> _left = new();
+    private readonly List<RowSegment> _right = new();
+    private readonly List<RowSegment> _second = new();
+    private int _replyHoveredIndex = -1;
 
     public EmoteLogPanel(Configuration.Configuration config, EmoteLogService emoteLog, UiTheme theme)
     {
@@ -44,9 +48,12 @@ public class EmoteLogPanel
         var style = ImGui.GetStyle();
         var replySize = ReplyButtonSize();
 
-        var left = new List<RowSegment>();
-        var right = new List<RowSegment>();
-        var second = new List<RowSegment>();
+        var left = _left;
+        var right = _right;
+        var second = _second;
+        left.Clear();
+        right.Clear();
+        second.Clear();
 
         BuildSegments(entry, index, replySize, left, right, second);
 
@@ -69,8 +76,6 @@ public class EmoteLogPanel
             if (target != null) Service.TargetManager.Target = target;
         }
 
-        if (hovered) ImGui.SetTooltip("Right-click to target");
-
         var drawList = ImGui.GetWindowDrawList();
         float gap = style.ItemSpacing.X;
         float margin = MathF.Max(gap, _theme.Gap(0.5f));
@@ -81,6 +86,9 @@ public class EmoteLogPanel
 
         if (second.Count > 0)
             RowRenderer.DrawLeft(drawList, new Vector2(min.X + gap, top + rowHeight), second, gap, textShadow, _theme);
+
+        if (hovered && _replyHoveredIndex != index)
+            _theme.Tooltip("Right-click to target");
     }
 
     private static Vector2 ReplyButtonSize()
@@ -152,25 +160,20 @@ public class EmoteLogPanel
     {
         var line = ImGui.GetTextLineHeight();
 
-        ImGui.SetCursorScreenPos(new Vector2(pos.X, pos.Y - (size.Y - line) * 0.5f));
+        var buttonMin = new Vector2(pos.X, pos.Y - (size.Y - line) * 0.5f);
+        ImGui.SetCursorScreenPos(buttonMin);
 
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, Vector2.Zero))
-        {
-            bool keepTarget = ImGui.GetIO().KeyShift;
-            bool keepRotation = ImGui.GetIO().KeyAlt;
+        if (ImGui.IsMouseHoveringRect(buttonMin, buttonMin + size))
+            _replyHoveredIndex = index;
+        else if (_replyHoveredIndex == index)
+            _replyHoveredIndex = -1;
 
-            if (ImGui.Button($"{FontAwesomeIcon.Reply.ToIconString()}##reply{index}", size))
-            {
-                _emoteLog.PerformEmoteBack(entry.User, entry.World, entry.ReplyCommand, entry.GameObjectId, keepTarget, keepRotation);
-            }
-        }
+        var tooltip = $"Emote Back ({entry.ReplyCommand})\n[Shift] Keep target\n[Alt] Keep rotation";
+        if (!_theme.GhostIconButton($"##reply{index}", size, FontAwesomeIcon.Reply, tooltip))
+            return;
 
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip($"Emote Back ({entry.ReplyCommand})\n[Shift] Keep target\n[Alt] Keep rotation");
-        }
+        var io = ImGui.GetIO();
+        _emoteLog.PerformEmoteBack(entry.User, entry.World, entry.ReplyCommand, entry.GameObjectId, io.KeyShift, io.KeyAlt);
     }
 
     private static string? FieldText(EmoteEvent entry, RowFieldConfig field) => field.Key switch

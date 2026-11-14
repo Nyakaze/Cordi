@@ -508,7 +508,7 @@ public sealed partial class ChatboxSurface
 
             if (texture == null)
             {
-                if (ImGui.SmallButton(ShortUrl(attachment))) OpenLink(attachment);
+                if (_theme.SecondaryButton(ShortUrl(attachment))) OpenLink(attachment);
                 continue;
             }
 
