@@ -29,6 +29,7 @@ public sealed class DiscordSender
     private readonly NotificationManager _notifications;
     private readonly DiscordWebhookService _webhooks;
     private readonly AdvertisementFilterService _adFilter;
+    private readonly CharacterStore _characters;
 
     public DiscordSender(
         Configuration.Configuration config,
@@ -40,7 +41,8 @@ public sealed class DiscordSender
         Features.LodestoneService lodestone,
         NotificationManager notifications,
         DiscordWebhookService webhooks,
-        AdvertisementFilterService adFilter)
+        AdvertisementFilterService adFilter,
+        CharacterStore characters)
     {
         _config = config;
         Log = log;
@@ -52,6 +54,7 @@ public sealed class DiscordSender
         _notifications = notifications;
         _webhooks = webhooks;
         _adFilter = adFilter;
+        _characters = characters;
     }
 
     public Task SendMessage(ulong? channelId, SeString message, Player sender,
@@ -194,7 +197,7 @@ public sealed class DiscordSender
 
             _config.Stats.IncrementTotal();
             if (chatType != XivChatType.None) _config.Stats.IncrementChatType(chatType);
-            if (!string.IsNullOrEmpty(correspondentName)) _config.Stats.IncrementTell(correspondentName);
+            if (!string.IsNullOrEmpty(correspondentName)) _characters.RecordTell(correspondentName);
         }
         catch (Exception ex)
         {
@@ -349,7 +352,7 @@ public sealed class DiscordSender
 
     private async Task<ulong> ResolveTellThreadAsync(ICrovusContext context, ulong forumId, string correspondentName)
     {
-        if (_config.Chat.TellThreadMappings.TryGetValue(correspondentName, out var mapped)
+        if (_characters.ThreadFor(correspondentName) is { } mapped
             && ulong.TryParse(mapped, out var mappedThreadId))
         {
             var existing = await FindChannelAsync(context, mappedThreadId);
@@ -359,8 +362,7 @@ public sealed class DiscordSender
         var post = await context.Services.Threads.CreatePostAsync(forumId, correspondentName,
             $"Started conversation with {correspondentName}");
 
-        _config.Chat.TellThreadMappings[correspondentName] = post.Id.ToString();
-        _config.Save();
+        _characters.SetThread(correspondentName, post.Id.ToString());
         _notifications.Add("New Conversation!", $"Created Channel for: {correspondentName}",
             CordiNotificationType.Success);
 

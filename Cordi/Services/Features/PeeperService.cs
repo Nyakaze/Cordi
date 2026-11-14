@@ -28,6 +28,7 @@ public class PeeperService : IDisposable
 
     private readonly Configuration.Configuration _config;
     private readonly CordiLogService Log;
+    private readonly CharacterStore _characters;
     private readonly DiscordEmbedFactory _embeds;
     private readonly AudioService _audio;
     private readonly VisibilityService _visibility;
@@ -59,10 +60,12 @@ public class PeeperService : IDisposable
         AudioService audio,
         VisibilityService visibility,
         Lazy<UI.Windows.PeeperWindow> window,
-        Lazy<UI.Windows.CombinedWindow> combined)
+        Lazy<UI.Windows.CombinedWindow> combined,
+        CharacterStore characters)
     {
         _config = config;
         Log = log;
+        _characters = characters;
         _embeds = embeds;
         _audio = audio;
         _visibility = visibility;
@@ -265,8 +268,7 @@ public class PeeperService : IDisposable
             $"Failed to send the peeper alert for {player.FullName}");
 
         _config.Stats.IncrementPeepsTracked();
-        _config.Stats.RecordPeep(player.Name, player.World);
-        configChanged = true;
+        _characters.RecordPeep(player.Name, player.World);
     }
 
     private void UpdatePeeperStateLoss(PeeperState state)

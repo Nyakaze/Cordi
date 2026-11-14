@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Cordi.Configuration;
 using Cordi.Services;
 using Cordi.Services.Chatbox;
 using Microsoft.Data.Sqlite;
@@ -24,18 +25,51 @@ public sealed class CharacterRecord
     public string? AvatarUrl { get; internal set; }
     public string? CustomAvatarUrl { get; internal set; }
     public long CheckedAt { get; internal set; }
+    public string? Notes { get; internal set; }
+    public long RememberedAt { get; internal set; }
+    public long PeepCount { get; internal set; }
+    public long PeepLastSeen { get; internal set; }
+    public long EmoteCount { get; internal set; }
+    public long EmoteLastSeen { get; internal set; }
+    public long TellCount { get; internal set; }
+    public string? DiscordThreadId { get; internal set; }
 
     public string? Avatar => CustomAvatarUrl ?? AvatarUrl;
 
+    public bool IsRemembered => RememberedAt != 0;
+
     public string FullName => $"{Name}@{World}";
+
+    public string Label => World.Length == 0 ? Name : FullName;
 }
 
 public sealed class CharacterStore : IDisposable
 {
     private const string FileName = "characters.db";
     private const string LegacyIdFile = "lodestone_ids.json";
+    private const string ConfigBackupFile = "Config.before-characters.json";
     private const string LogSource = "Characters";
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
+
+    private const string Columns =
+        "name, world, lodestone_id, avatar_url, custom_avatar_url, checked_at, notes, remembered_at, " +
+        "peep_count, peep_last_seen, emote_count, emote_last_seen, tell_count, discord_thread_id";
+
+    private const string Values =
+        "$name, $world, $id, $avatar, $custom, $checked, $notes, $remembered, " +
+        "$peeps, $peepSeen, $emotes, $emoteSeen, $tells, $thread";
+
+    private static readonly (string Name, string Definition)[] AddedColumns =
+    {
+        ("notes", "TEXT"),
+        ("remembered_at", "INTEGER NOT NULL DEFAULT 0"),
+        ("peep_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("peep_last_seen", "INTEGER NOT NULL DEFAULT 0"),
+        ("emote_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("emote_last_seen", "INTEGER NOT NULL DEFAULT 0"),
+        ("tell_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("discord_thread_id", "TEXT"),
+    };
 
     private readonly ConcurrentDictionary<string, CharacterRecord> _records = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
@@ -65,6 +99,7 @@ public sealed class CharacterStore : IDisposable
             Execute("PRAGMA busy_timeout=4000;");
             Migrate(config, configDirectory);
             Load();
+            ConfigOffload.Characters = true;
         }
         catch (Exception ex)
         {
@@ -74,7 +109,9 @@ public sealed class CharacterStore : IDisposable
         }
     }
 
-    public IReadOnlyCollection<CharacterRecord> Records => _records.Values.ToArray();
+    public static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    public IEnumerable<CharacterRecord> Records => _records.Select(pair => pair.Value);
 
     public CharacterRecord For(string name, string world) =>
         _records.GetOrAdd(Key(name, world), _ => new CharacterRecord(name, world));
@@ -82,11 +119,17 @@ public sealed class CharacterStore : IDisposable
     public bool TryGet(string name, string world, out CharacterRecord record) =>
         _records.TryGetValue(Key(name, world), out record!);
 
+    public bool TryGet(string fullName, out CharacterRecord record)
+    {
+        var (name, world) = Split(fullName);
+        return TryGet(name, world, out record);
+    }
+
     public string? FindWorld(string name)
     {
         string? found = null;
 
-        foreach (var record in _records.Values)
+        foreach (var record in Records)
         {
             if (record.World.Length == 0 || !string.Equals(record.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
             if (record.LodestoneId == null && record.AvatarUrl == null && record.CustomAvatarUrl == null) continue;
@@ -98,21 +141,75 @@ public sealed class CharacterStore : IDisposable
         return found;
     }
 
-    public IEnumerable<CharacterRecord> CustomAvatars() =>
-        _records.Values.Where(r => r.CustomAvatarUrl != null);
+    public IEnumerable<CharacterRecord> CustomAvatars() => Records.Where(r => r.CustomAvatarUrl != null);
+
+    public IEnumerable<CharacterRecord> Threads() => Records.Where(r => r.DiscordThreadId != null);
+
+    public CharacterRecord? FindByThread(string threadId) =>
+        Records.FirstOrDefault(r => string.Equals(r.DiscordThreadId, threadId, StringComparison.Ordinal));
+
+    public string? ThreadFor(string fullName) => TryGet(fullName, out var record) ? record.DiscordThreadId : null;
+
+    public void SetThread(string fullName, string? threadId)
+    {
+        var value = string.IsNullOrWhiteSpace(threadId) ? null : threadId.Trim();
+        if (Target(fullName, value != null) is { } record) Change(record, r => r.DiscordThreadId = value);
+    }
 
     public void SetCustomAvatar(string fullName, string? url)
     {
-        var (name, world) = Split(fullName);
-        var record = For(name, world);
-        record.CustomAvatarUrl = string.IsNullOrWhiteSpace(url) ? null : url.Trim();
-        Save(record);
+        var value = string.IsNullOrWhiteSpace(url) ? null : url.Trim();
+        if (Target(fullName, value != null) is { } record) Change(record, r => r.CustomAvatarUrl = value);
     }
 
-    public void ResetAvatar(CharacterRecord record)
+    private CharacterRecord? Target(string fullName, bool create)
     {
-        record.AvatarUrl = null;
-        record.CheckedAt = 0;
+        var (name, world) = Split(fullName);
+        if (name.Length == 0) return null;
+        if (create) return For(name, world);
+
+        return TryGet(name, world, out var existing) ? existing : null;
+    }
+
+    public void ResetAvatar(CharacterRecord record) => Change(record, r =>
+    {
+        r.AvatarUrl = null;
+        r.CheckedAt = 0;
+    });
+
+    public void RecordPeep(string name, string world)
+    {
+        if (name.Length == 0) return;
+
+        Change(For(name, world), r =>
+        {
+            r.PeepCount++;
+            r.PeepLastSeen = Now;
+        });
+    }
+
+    public void RecordEmote(string name, string world)
+    {
+        if (name.Length == 0) return;
+
+        Change(For(name, world), r =>
+        {
+            r.EmoteCount++;
+            r.EmoteLastSeen = Now;
+        });
+    }
+
+    public void RecordTell(string fullName)
+    {
+        var (name, world) = Split(fullName);
+        if (name.Length == 0) return;
+
+        Change(For(name, world), r => r.TellCount++);
+    }
+
+    public void Change(CharacterRecord record, Action<CharacterRecord> change)
+    {
+        lock (record) change(record);
         Save(record);
     }
 
@@ -125,14 +222,21 @@ public sealed class CharacterStore : IDisposable
             try
             {
                 using var command = _connection.CreateCommand();
-                command.CommandText = """
-                    INSERT INTO characters (name, world, lodestone_id, avatar_url, custom_avatar_url, checked_at)
-                    VALUES ($name, $world, $id, $avatar, $custom, $checked)
+                command.CommandText = $"""
+                    INSERT INTO characters ({Columns}) VALUES ({Values})
                     ON CONFLICT (name, world) DO UPDATE SET
                         lodestone_id = excluded.lodestone_id,
                         avatar_url = excluded.avatar_url,
                         custom_avatar_url = excluded.custom_avatar_url,
-                        checked_at = excluded.checked_at;
+                        checked_at = excluded.checked_at,
+                        notes = excluded.notes,
+                        remembered_at = excluded.remembered_at,
+                        peep_count = excluded.peep_count,
+                        peep_last_seen = excluded.peep_last_seen,
+                        emote_count = excluded.emote_count,
+                        emote_last_seen = excluded.emote_last_seen,
+                        tell_count = excluded.tell_count,
+                        discord_thread_id = excluded.discord_thread_id;
                     """;
                 Bind(command, record);
                 command.ExecuteNonQuery();
@@ -146,7 +250,7 @@ public sealed class CharacterStore : IDisposable
 
     public void ClearLookups()
     {
-        foreach (var record in _records.Values)
+        foreach (var record in Records)
         {
             record.LodestoneId = null;
             record.AvatarUrl = null;
@@ -160,7 +264,6 @@ public sealed class CharacterStore : IDisposable
             try
             {
                 Execute("UPDATE characters SET lodestone_id = NULL, avatar_url = NULL, checked_at = 0;");
-                Execute("DELETE FROM characters WHERE custom_avatar_url IS NULL;");
             }
             catch (Exception ex)
             {
@@ -168,7 +271,7 @@ public sealed class CharacterStore : IDisposable
             }
         }
 
-        _log.Info(LogSource, "Cleared the Lodestone lookups, custom avatars kept");
+        _log.Info(LogSource, "Cleared the Lodestone lookups, everything else kept");
     }
 
     private void Migrate(Configuration.Configuration config, string configDirectory)
@@ -185,12 +288,21 @@ public sealed class CharacterStore : IDisposable
             ) WITHOUT ROWID;
             """);
 
+        foreach (var (name, definition) in AddedColumns) AddColumnIfMissing(name, definition);
+
+        int version;
         using (var probe = _connection!.CreateCommand())
         {
             probe.CommandText = "PRAGMA user_version;";
-            if (Convert.ToInt32(probe.ExecuteScalar()) >= SchemaVersion) return;
+            version = Convert.ToInt32(probe.ExecuteScalar());
         }
 
+        if (version < 1) MigrateLodestoneData(config, configDirectory);
+        if (version < 2) MigratePlayerData(config, configDirectory);
+    }
+
+    private void MigrateLodestoneData(Configuration.Configuration config, string configDirectory)
+    {
         var merged = new Dictionary<string, CharacterRecord>(StringComparer.OrdinalIgnoreCase);
         var conflicts = 0;
 
@@ -221,14 +333,11 @@ public sealed class CharacterStore : IDisposable
             Merge(merged, pair.Key).CustomAvatarUrl = pair.Value.Trim();
         }
 
-        using var transaction = _connection.BeginTransaction();
+        using var transaction = _connection!.BeginTransaction();
         using (var insert = _connection.CreateCommand())
         {
             insert.Transaction = transaction;
-            insert.CommandText = """
-                INSERT OR IGNORE INTO characters (name, world, lodestone_id, avatar_url, custom_avatar_url, checked_at)
-                VALUES ($name, $world, $id, $avatar, $custom, $checked);
-                """;
+            insert.CommandText = $"INSERT OR IGNORE INTO characters ({Columns}) VALUES ({Values});";
 
             foreach (var record in merged.Values)
             {
@@ -238,19 +347,140 @@ public sealed class CharacterStore : IDisposable
             }
         }
 
-        using (var version = _connection.CreateCommand())
-        {
-            version.Transaction = transaction;
-            version.CommandText = $"PRAGMA user_version = {SchemaVersion};";
-            version.ExecuteNonQuery();
-        }
-
+        SetVersion(transaction, 1);
         transaction.Commit();
 
         _log.Info(LogSource,
             $"Migrated {merged.Count} characters into {FileName} " +
             $"({merged.Values.Count(r => r.LodestoneId != null)} Lodestone ids, " +
             $"{merged.Values.Count(r => r.CustomAvatarUrl != null)} custom avatars, {conflicts} conflicts)");
+    }
+
+    private void MigratePlayerData(Configuration.Configuration config, string configDirectory)
+    {
+        BackUpConfig(config, configDirectory);
+
+        using var transaction = _connection!.BeginTransaction();
+
+        var remembered = 0;
+        foreach (var entry in config.RememberMe.RememberedPlayers)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Name)) continue;
+
+            Upsert(transaction, entry.Name, entry.World,
+                "notes, remembered_at", "$a, $b",
+                "notes = COALESCE(excluded.notes, notes), remembered_at = MAX(remembered_at, excluded.remembered_at)",
+                string.IsNullOrWhiteSpace(entry.Notes) ? null : entry.Notes, Math.Max(1, ToUnix(entry.LastSeen)));
+            remembered++;
+        }
+
+        Dictionary<string, PeeperStats> peeps, emotes;
+        Dictionary<string, long> tells;
+        lock (config.Stats)
+        {
+            peeps = new Dictionary<string, PeeperStats>(config.Stats.PeepStats);
+            emotes = new Dictionary<string, PeeperStats>(config.Stats.EmoteStats);
+            tells = new Dictionary<string, long>(config.Stats.TellStats);
+        }
+
+        foreach (var stats in peeps.Values)
+        {
+            if (string.IsNullOrWhiteSpace(stats.Name)) continue;
+
+            Upsert(transaction, stats.Name, stats.World,
+                "peep_count, peep_last_seen", "$a, $b",
+                "peep_count = peep_count + excluded.peep_count, peep_last_seen = MAX(peep_last_seen, excluded.peep_last_seen)",
+                stats.Count, ToUnix(stats.LastSeen));
+        }
+
+        foreach (var stats in emotes.Values)
+        {
+            if (string.IsNullOrWhiteSpace(stats.Name)) continue;
+
+            Upsert(transaction, stats.Name, stats.World,
+                "emote_count, emote_last_seen", "$a, $b",
+                "emote_count = emote_count + excluded.emote_count, emote_last_seen = MAX(emote_last_seen, excluded.emote_last_seen)",
+                stats.Count, ToUnix(stats.LastSeen));
+        }
+
+        foreach (var pair in tells)
+        {
+            var (name, world) = Split(pair.Key);
+            if (name.Length == 0) continue;
+
+            Upsert(transaction, name, world,
+                "tell_count", "$a",
+                "tell_count = tell_count + excluded.tell_count",
+                pair.Value, null);
+        }
+
+        foreach (var pair in config.Chat.TellThreadMappings)
+        {
+            var (name, world) = Split(pair.Key);
+            if (name.Length == 0 || string.IsNullOrWhiteSpace(pair.Value)) continue;
+
+            Upsert(transaction, name, world,
+                "discord_thread_id", "$a",
+                "discord_thread_id = excluded.discord_thread_id",
+                pair.Value.Trim(), null);
+        }
+
+        SetVersion(transaction, 2);
+        transaction.Commit();
+
+        _log.Info(LogSource,
+            $"Moved player data out of the configuration into {FileName} ({remembered} remembered players, " +
+            $"{peeps.Count} peeper stats, {emotes.Count} emote stats, {tells.Count} tell counts, " +
+            $"{config.Chat.TellThreadMappings.Count} tell threads)");
+    }
+
+    private void BackUpConfig(Configuration.Configuration config, string configDirectory)
+    {
+        var backup = Path.Combine(configDirectory, ConfigBackupFile);
+
+        try
+        {
+            if (File.Exists(config.ConfigFilePath) && !File.Exists(backup)) File.Copy(config.ConfigFilePath, backup);
+        }
+        catch (Exception ex)
+        {
+            _log.Log(LogSource, CordiLogLevel.Warning, $"Could not write {ConfigBackupFile}", ex);
+        }
+    }
+
+    private void Upsert(SqliteTransaction transaction, string name, string world,
+        string columns, string values, string update, object? a, object? b)
+    {
+        using var command = _connection!.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText =
+            $"INSERT INTO characters (name, world, {columns}) VALUES ($name, $world, {values}) " +
+            $"ON CONFLICT (name, world) DO UPDATE SET {update};";
+        command.Parameters.AddWithValue("$name", name.Trim());
+        command.Parameters.AddWithValue("$world", (world ?? string.Empty).Trim());
+        command.Parameters.AddWithValue("$a", a ?? DBNull.Value);
+        if (values.Contains("$b")) command.Parameters.AddWithValue("$b", b ?? DBNull.Value);
+        command.ExecuteNonQuery();
+    }
+
+    private void SetVersion(SqliteTransaction transaction, int version)
+    {
+        using var command = _connection!.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"PRAGMA user_version = {version};";
+        command.ExecuteNonQuery();
+    }
+
+    private void AddColumnIfMissing(string column, string definition)
+    {
+        using (var probe = _connection!.CreateCommand())
+        {
+            probe.CommandText = "SELECT COUNT(*) FROM pragma_table_info('characters') WHERE name = $column;";
+            probe.Parameters.AddWithValue("$column", column);
+            if (Convert.ToInt32(probe.ExecuteScalar()) > 0) return;
+        }
+
+        Execute($"ALTER TABLE characters ADD COLUMN {column} {definition};");
     }
 
     private IEnumerable<KeyValuePair<string, string>> ReadLegacyIds(string path)
@@ -278,7 +508,7 @@ public sealed class CharacterStore : IDisposable
     private void Load()
     {
         using var command = _connection!.CreateCommand();
-        command.CommandText = "SELECT name, world, lodestone_id, avatar_url, custom_avatar_url, checked_at FROM characters;";
+        command.CommandText = $"SELECT {Columns} FROM characters;";
 
         using var reader = command.ExecuteReader();
         while (reader.Read())
@@ -289,12 +519,34 @@ public sealed class CharacterStore : IDisposable
                 AvatarUrl = reader.IsDBNull(3) ? null : reader.GetString(3),
                 CustomAvatarUrl = reader.IsDBNull(4) ? null : reader.GetString(4),
                 CheckedAt = reader.GetInt64(5),
+                Notes = reader.IsDBNull(6) ? null : reader.GetString(6),
+                RememberedAt = reader.GetInt64(7),
+                PeepCount = reader.GetInt64(8),
+                PeepLastSeen = reader.GetInt64(9),
+                EmoteCount = reader.GetInt64(10),
+                EmoteLastSeen = reader.GetInt64(11),
+                TellCount = reader.GetInt64(12),
+                DiscordThreadId = reader.IsDBNull(13) ? null : reader.GetString(13),
             };
 
             _records[Key(record.Name, record.World)] = record;
         }
 
         _log.Info(LogSource, $"Loaded {_records.Count} characters");
+    }
+
+    private static long ToUnix(DateTime value)
+    {
+        if (value <= DateTime.MinValue.AddDays(2)) return 0;
+
+        try
+        {
+            return new DateTimeOffset(value).ToUnixTimeMilliseconds();
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return 0;
+        }
     }
 
     private static (string Name, string World) Split(string fullName)
@@ -324,6 +576,14 @@ public sealed class CharacterStore : IDisposable
         command.Parameters.AddWithValue("$avatar", (object?)record.AvatarUrl ?? DBNull.Value);
         command.Parameters.AddWithValue("$custom", (object?)record.CustomAvatarUrl ?? DBNull.Value);
         command.Parameters.AddWithValue("$checked", record.CheckedAt);
+        command.Parameters.AddWithValue("$notes", (object?)record.Notes ?? DBNull.Value);
+        command.Parameters.AddWithValue("$remembered", record.RememberedAt);
+        command.Parameters.AddWithValue("$peeps", record.PeepCount);
+        command.Parameters.AddWithValue("$peepSeen", record.PeepLastSeen);
+        command.Parameters.AddWithValue("$emotes", record.EmoteCount);
+        command.Parameters.AddWithValue("$emoteSeen", record.EmoteLastSeen);
+        command.Parameters.AddWithValue("$tells", record.TellCount);
+        command.Parameters.AddWithValue("$thread", (object?)record.DiscordThreadId ?? DBNull.Value);
     }
 
     private void Execute(string sql)

@@ -16,6 +16,7 @@ namespace Cordi.Services.Chatbox;
 public sealed partial class ChatboxService : IDisposable
 {
     private readonly Configuration.Configuration _config;
+    private readonly ChatboxConversationStore _conversationStore;
     private readonly CordiLogService _log;
     private static CordiLogService Log => CordiPlugin.Plugin.LogService;
     private readonly Discord.Connection.DiscordConnection _connection;
@@ -72,6 +73,9 @@ public sealed partial class ChatboxService : IDisposable
         ChatboxImageCache.RemoveLegacyDirectory(configDirectory);
 
         Database = new ChatboxDatabase(configDirectory);
+        _conversationStore = new ChatboxConversationStore(Database);
+        _conversationStore.Attach(config.Chatbox.Conversations);
+        config.Saved += SaveConversations;
         Store = new ChatboxMessageStore(Database);
         ImageCache = new ChatboxImageCache(
             Database,
@@ -154,6 +158,8 @@ public sealed partial class ChatboxService : IDisposable
     public ChatboxInputHistory InputHistory { get; } = new();
 
     private ChatboxConfig Config => _config.Chatbox;
+
+    private void SaveConversations() => _conversationStore.Sync(Config.Conversations.Items);
 
     public string ActiveChannelId { get; private set; } = string.Empty;
 
@@ -435,6 +441,8 @@ public sealed partial class ChatboxService : IDisposable
         RestoreGameChat();
         RestoreGameSounds();
         PersistAllState();
+        _config.Saved -= SaveConversations;
+        SaveConversations();
         Translator.Dispose();
         Giphy.Dispose();
         EmbedCache.Dispose();

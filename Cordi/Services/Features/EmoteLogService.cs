@@ -20,6 +20,7 @@ public class EmoteLogService : IDisposable
 
     private readonly Configuration.Configuration _config;
     private readonly CordiLogService _log;
+    private readonly CharacterStore _characters;
     private readonly EmoteBackAction _emoteBackAction;
     private readonly EmoteDiscordNotifier _discordNotifier;
     private readonly Lazy<EmoteLogWindow> _window;
@@ -40,10 +41,12 @@ public class EmoteLogService : IDisposable
         EmoteBackAction emoteBackAction,
         EmoteDiscordNotifier discordNotifier,
         Lazy<EmoteLogWindow> window,
-        Lazy<CombinedWindow> combined)
+        Lazy<CombinedWindow> combined,
+        CharacterStore characters)
     {
         _config = config;
         _log = log;
+        _characters = characters;
         _emoteBackAction = emoteBackAction;
         _discordNotifier = discordNotifier;
         _window = window;
@@ -196,7 +199,7 @@ public class EmoteLogService : IDisposable
             if (!simulated)
             {
                 _config.Stats.IncrementEmotesTracked();
-                _config.Stats.RecordEmote(playerName, playerWorld);
+                _characters.RecordEmote(playerName, playerWorld);
             }
 
             var blacklistEntry = _config.EmoteLog.Blacklist.FirstOrDefault(x => x.Name == playerName && x.World == playerWorld);

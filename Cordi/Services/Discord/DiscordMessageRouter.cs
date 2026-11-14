@@ -25,6 +25,7 @@ public class DiscordMessageRouter
     private readonly Lazy<Chatbox.ChatboxService> _chatbox;
     private readonly Send.DiscordSender _sender;
     private readonly LocalPlayerProvider _localPlayer;
+    private readonly CharacterStore _characters;
 
     public DiscordMessageRouter(
         Configuration.Configuration config,
@@ -33,7 +34,8 @@ public class DiscordMessageRouter
         Packets.Handler.Chat.ChatMessenger chat,
         Lazy<Chatbox.ChatboxService> chatbox,
         Send.DiscordSender sender,
-        LocalPlayerProvider localPlayer)
+        LocalPlayerProvider localPlayer,
+        CharacterStore characters)
     {
         _config = config;
         Log = log;
@@ -42,6 +44,7 @@ public class DiscordMessageRouter
         _chatbox = chatbox;
         _sender = sender;
         _localPlayer = localPlayer;
+        _characters = characters;
     }
 
     private string ParseForGame(DiscordMessage message, bool translateEmoji)
@@ -145,7 +148,7 @@ public class DiscordMessageRouter
 
     public Task<bool> RouteTellMessage(DiscordMessage message, ulong channelId)
     {
-        var tellTarget = _config.Chat.TellThreadMappings.FirstOrDefault(x => x.Value == channelId.ToString()).Key;
+        var tellTarget = _characters.FindByThread(channelId.ToString())?.Label;
         if (string.IsNullOrEmpty(tellTarget)) return Task.FromResult(false);
 
         var mapping = _config.Chat.Mappings

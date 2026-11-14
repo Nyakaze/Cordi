@@ -87,4 +87,6 @@ public class ConversationSettings
     public bool FocusGameWindow { get; set; }
 
     public List<ConversationConfig> Items { get; set; } = new();
+
+    public bool ShouldSerializeItems() => !ConfigOffload.Conversations;
 }

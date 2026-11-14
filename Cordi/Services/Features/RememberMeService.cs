@@ -1,115 +1,98 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Cordi.Configuration;
-using Cordi.Core;
+using Cordi.Domain;
 
 namespace Cordi.Services.Features;
 
 public class RememberMeService : IDisposable
 {
-    private readonly Configuration.Configuration _config;
-    private readonly CordiLogService Log;
     private const string LogSource = "RememberMe";
 
-    public RememberMeService(Configuration.Configuration config, CordiLogService log)
+    private readonly CharacterStore _characters;
+    private readonly CordiLogService Log;
+
+    public RememberMeService(CharacterStore characters, CordiLogService log)
     {
-        _config = config;
+        _characters = characters;
         Log = log;
     }
 
-    private RememberedPlayerEntry? FindInList(List<RememberedPlayerEntry> list, string name, string world)
-    {
-        return list.FirstOrDefault(p =>
-            p.Name.Equals(name, StringComparison.OrdinalIgnoreCase) &&
-            p.World.Equals(world, StringComparison.OrdinalIgnoreCase));
-    }
+    public int Count => _characters.Records.Count(r => r.IsRemembered);
 
-    public RememberedPlayerEntry? FindPlayer(string name, string world)
-    {
-        return FindInList(_config.RememberMe.RememberedPlayers, name, world);
-    }
+    public CharacterRecord? FindPlayer(string name, string world) =>
+        _characters.TryGet(name, world, out var record) && record.IsRemembered ? record : null;
 
-    public void AddOrUpdatePlayer(string name, string world, string? notes = null, PlayerGlamour? glamour = null)
+    public void AddOrUpdatePlayer(string name, string world, string? notes = null)
     {
-        var existing = FindPlayer(name, world);
+        if (string.IsNullOrWhiteSpace(name)) return;
 
-        if (existing != null)
+        var record = _characters.For(name.Trim(), world.Trim());
+        var isNew = !record.IsRemembered;
+
+        _characters.Change(record, r =>
         {
-            existing.LastSeen = DateTime.Now;
+            r.RememberedAt = CharacterStore.Now;
+            if (!string.IsNullOrWhiteSpace(notes)) r.Notes = notes;
+        });
 
-            if (!string.IsNullOrWhiteSpace(notes))
-            {
-                existing.Notes = notes;
-            }
-
-            if (glamour != null)
-            {
-                existing.Glamour = glamour;
-            }
-        }
-        else
-        {
-            var newEntry = new RememberedPlayerEntry(name, world)
-            {
-                Notes = notes ?? string.Empty,
-                Glamour = glamour
-            };
-            _config.RememberMe.RememberedPlayers.Add(newEntry);
-            Log.Info(LogSource, $"Remembered new player: {name}@{world}");
-        }
-
-        _config.Save();
+        if (isNew) Log.Info(LogSource, $"Remembered new player: {name}@{world}");
     }
 
     public void UpdateNotes(string name, string world, string notes)
     {
-        var player = FindPlayer(name, world);
-        if (player != null)
-        {
-            player.Notes = notes;
-            _config.Save();
-        }
-    }
+        if (FindPlayer(name, world) is not { } record) return;
 
-    public void UpdateLastSeen(string name, string world)
-    {
-        var player = FindPlayer(name, world);
-        if (player != null)
-        {
-            player.LastSeen = DateTime.Now;
-            _config.Save();
-        }
+        _characters.Change(record, r => r.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes);
     }
 
     public void RemovePlayer(string name, string world)
     {
-        var player = FindInList(_config.RememberMe.RememberedPlayers, name, world);
-        if (player != null)
+        if (FindPlayer(name, world) is not { } record) return;
+
+        _characters.Change(record, r =>
         {
-            _config.RememberMe.RememberedPlayers.Remove(player);
-            Log.Info(LogSource, $"Removed player: {name}@{world}");
-            _config.Save();
+            r.RememberedAt = 0;
+            r.Notes = null;
+        });
+
+        Log.Info(LogSource, $"Removed player: {name}@{world}");
+    }
+
+    public List<CharacterRecord> SearchPlayers(string searchText)
+    {
+        var remembered = _characters.Records.Where(r => r.IsRemembered);
+
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            var search = searchText.Trim();
+            remembered = remembered.Where(p =>
+                p.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || p.World.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || (p.Notes?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
         }
+
+        return remembered.OrderByDescending(p => p.RememberedAt).ToList();
     }
 
-    public List<RememberedPlayerEntry> GetAllPlayers()
+    public static string LastSeenText(CharacterRecord record)
     {
-        return _config.RememberMe.RememberedPlayers.OrderByDescending(p => p.LastSeen).ToList();
-    }
+        var timeSpan = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(record.RememberedAt);
 
-    public List<RememberedPlayerEntry> SearchPlayers(string searchText)
-    {
-        if (string.IsNullOrWhiteSpace(searchText))
-            return GetAllPlayers();
+        if (timeSpan.TotalMinutes < 1)
+            return "Just now";
+        if (timeSpan.TotalHours < 1)
+            return $"{(int)timeSpan.TotalMinutes} minute{((int)timeSpan.TotalMinutes != 1 ? "s" : "")} ago";
+        if (timeSpan.TotalDays < 1)
+            return $"{(int)timeSpan.TotalHours} hour{((int)timeSpan.TotalHours != 1 ? "s" : "")} ago";
+        if (timeSpan.TotalDays < 7)
+            return $"{(int)timeSpan.TotalDays} day{((int)timeSpan.TotalDays != 1 ? "s" : "")} ago";
+        if (timeSpan.TotalDays < 30)
+            return $"{(int)(timeSpan.TotalDays / 7)} week{((int)(timeSpan.TotalDays / 7) != 1 ? "s" : "")} ago";
+        if (timeSpan.TotalDays < 365)
+            return $"{(int)(timeSpan.TotalDays / 30)} month{((int)(timeSpan.TotalDays / 30) != 1 ? "s" : "")} ago";
 
-        var search = searchText.ToLower();
-        return _config.RememberMe.RememberedPlayers
-            .Where(p => p.Name.ToLower().Contains(search)
-                     || p.World.ToLower().Contains(search)
-                     || (p.Notes?.ToLower().Contains(search) ?? false))
-            .OrderByDescending(p => p.LastSeen)
-            .ToList();
+        return $"{(int)(timeSpan.TotalDays / 365)} year{((int)(timeSpan.TotalDays / 365) != 1 ? "s" : "")} ago";
     }
 
     public void Dispose()

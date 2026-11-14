@@ -1,5 +1,7 @@
 using System.Numerics;
 using Cordi.Configuration;
+using Cordi.Domain;
+using Cordi.Services.Features;
 using Cordi.UI.Themes;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -10,7 +12,7 @@ public partial class PartyRadarTab
 {
     private void DrawArchiveCard()
     {
-        int total = Memory.RememberedPlayers.Count;
+        int total = plugin.RememberMe.Count;
 
         Card.Draw(
             "party-archive",
@@ -55,7 +57,7 @@ public partial class PartyRadarTab
                 }
                 else
                 {
-                    RememberedPlayerEntry? remove = null;
+                    CharacterRecord? remove = null;
 
                     foreach (var player in players)
                     {
@@ -90,7 +92,7 @@ public partial class PartyRadarTab
         ImGui.Dummy(new Vector2(innerWidth, height + theme.Gap(0.4f)));
     }
 
-    private bool DrawArchiveRow(RememberedPlayerEntry player, float innerWidth)
+    private bool DrawArchiveRow(CharacterRecord player, float innerWidth)
     {
         string key = $"archive-{player.FullName}";
         bool hasNote = !string.IsNullOrWhiteSpace(player.Notes);
@@ -102,8 +104,8 @@ public partial class PartyRadarTab
             iconColor: hasNote ? UiTheme.TileTeal : theme.MutedText,
             title: player.FullName,
             subtitle: hasNote
-                ? $"{player.GetLastSeenRelative()}  -  {player.Notes}"
-                : $"{player.GetLastSeenRelative()}  -  no note yet",
+                ? $"{RememberMeService.LastSeenText(player)}  -  {player.Notes}"
+                : $"{RememberMeService.LastSeenText(player)}  -  no note yet",
             controlWidth: UiTheme.ActionButtonSize,
             drawControl: (pos, width) =>
             {
@@ -119,7 +121,7 @@ public partial class PartyRadarTab
             rowWidth: innerWidth);
 
         if ((result.RowClicked || result.ChevronClicked) && !remove)
-            OpenNoteEditor(key, player.Notes);
+            OpenNoteEditor(key, player.Notes ?? string.Empty);
 
         DrawNoteEditor(key, player.Name, player.World, innerWidth);
 

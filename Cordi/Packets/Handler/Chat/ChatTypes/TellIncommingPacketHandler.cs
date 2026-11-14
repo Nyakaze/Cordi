@@ -8,14 +8,12 @@ using Cordi.Domain;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
-using Dalamud.Plugin.Services;
 
 namespace Cordi.Packets.Handler.Chat.ChatTypes;
 
 [ChatType(XivChatType.TellIncoming)]
 public class TellIncommingPacketHandler : IChatHandler
 {
-    static readonly IPluginLog Logger = Service.Log;
     internal static System.Collections.Generic.Dictionary<string, System.DateTime> LastTellActivity = new();
 
     public XivChatType ChatType => XivChatType.TellIncoming;
@@ -34,7 +32,7 @@ public class TellIncommingPacketHandler : IChatHandler
         {
             if (msg.Sender.TextValue.EndsWith(CordiPlugin.Plugin.cachedLocalPlayer.Name.TextValue))
             {
-                Logger.Info($"hm? {CordiPlugin.Plugin.cachedLocalPlayer.Name} {msg.Message}");
+                CordiPlugin.Plugin.LogService.Info("Tell", $"hm? {CordiPlugin.Plugin.cachedLocalPlayer.Name} {msg.Message}");
             }
             playerLink = msg.Message.Payloads.FirstOrDefault(x => x.Type == PayloadType.Player) as PlayerPayload;
 
@@ -67,13 +65,13 @@ public class TellIncommingPacketHandler : IChatHandler
                 && notifChannelId > 0)
             {
                 string link = "";
-                if (CordiPlugin.Plugin.Config.Chat.TellThreadMappings.TryGetValue(correspondent, out var threadId))
+                if (CordiPlugin.Plugin.Characters.ThreadFor(correspondent) is { } threadId)
                 {
                     link = $"<#{threadId}>";
                 }
 
                 string notifMsg = $"U got a Tell from {correspondent} {link}";
-                Logger.Info($"Sending Tell Notification to {notifChannelId}: {notifMsg} | correspondent: {correspondent} | link: {link}");
+                CordiPlugin.Plugin.LogService.Info("Tell", $"Sending Tell Notification to {notifChannelId}: {notifMsg} | correspondent: {correspondent} | link: {link}");
                 _ = discord.SendWebhookMessage(notifChannelId, notifMsg, sender);
             }
         }

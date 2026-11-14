@@ -667,8 +667,9 @@ public class DebugTab : ConfigTabBase
 
     private void DrawThroughputTells(Cordi.Configuration.ThroughputStats stats)
     {
-        Dictionary<string, long> snapshot;
-        lock (stats) snapshot = new Dictionary<string, long>(stats.TellStats);
+        var snapshot = plugin.Characters.Records
+            .Where(r => r.TellCount > 0)
+            .ToDictionary(r => r.Label, r => r.TellCount, StringComparer.OrdinalIgnoreCase);
 
         var filtered = string.IsNullOrWhiteSpace(_throughputFilter)
             ? snapshot
@@ -715,15 +716,27 @@ public class DebugTab : ConfigTabBase
     }
 
     private void DrawThroughputPeepers(Cordi.Configuration.ThroughputStats stats)
-        => DrawThroughputPlayerStats("Peeper", stats.PeepStats, "thruPeep");
+        => DrawThroughputPlayerStats("Peeper", PlayerStats(r => r.PeepCount, r => r.PeepLastSeen), "thruPeep");
 
     private void DrawThroughputEmotes(Cordi.Configuration.ThroughputStats stats)
-        => DrawThroughputPlayerStats("Emote", stats.EmoteStats, "thruEmote");
+        => DrawThroughputPlayerStats("Emote", PlayerStats(r => r.EmoteCount, r => r.EmoteLastSeen), "thruEmote");
 
-    private void DrawThroughputPlayerStats(string label, Dictionary<string, PeeperStats> source, string idPrefix)
+    private Dictionary<string, PeeperStats> PlayerStats(Func<CharacterRecord, long> count, Func<CharacterRecord, long> lastSeen) =>
+        plugin.Characters.Records
+            .Where(r => count(r) > 0)
+            .ToDictionary(
+                r => r.FullName,
+                r => new PeeperStats
+                {
+                    Name = r.Name,
+                    World = r.World,
+                    Count = count(r),
+                    LastSeen = DateTimeOffset.FromUnixTimeMilliseconds(lastSeen(r)).LocalDateTime,
+                },
+                StringComparer.OrdinalIgnoreCase);
+
+    private void DrawThroughputPlayerStats(string label, Dictionary<string, PeeperStats> snapshot, string idPrefix)
     {
-        Dictionary<string, PeeperStats> snapshot;
-        lock (source) snapshot = new Dictionary<string, PeeperStats>(source);
 
         var filtered = string.IsNullOrWhiteSpace(_throughputFilter)
             ? snapshot
@@ -899,7 +912,8 @@ public class DebugTab : ConfigTabBase
                 {
                     if (tree2)
                     {
-                        if (plugin.Config.Chat.TellThreadMappings.Count == 0)
+                        var threads = plugin.Characters.Threads().OrderBy(r => r.Label).ToList();
+                        if (threads.Count == 0)
                         {
                             ImGui.TextColored(theme.MutedText, "No tell threads active.");
                         }
@@ -912,13 +926,13 @@ public class DebugTab : ConfigTabBase
                                 ImGui.TableSetupColumn("Thread ID");
                                 ImGui.TableHeadersRow();
 
-                                foreach (var kvp in plugin.Config.Chat.TellThreadMappings)
+                                foreach (var record in threads)
                                 {
                                     ImGui.TableNextRow();
                                     ImGui.TableNextColumn();
-                                    ImGui.Text(kvp.Key);
+                                    ImGui.Text(record.Label);
                                     ImGui.TableNextColumn();
-                                    ImGui.Text(kvp.Value);
+                                    ImGui.Text(record.DiscordThreadId!);
                                 }
                             }
                         }

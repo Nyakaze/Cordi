@@ -126,17 +126,19 @@ public partial class ChatboxTab
         plugin.Channels.EnsureForumThreadsLoaded(forum);
         cachedAvailableThreads = new Dictionary<ulong, string>(plugin.Channels.GetThreadsForForum(forum));
 
-        foreach (var pair in plugin.Config.Chat.TellThreadMappings)
+        foreach (var record in plugin.Characters.Threads())
         {
-            if (!ulong.TryParse(pair.Value, out var threadId))
+            var key = record.Label;
+
+            if (!ulong.TryParse(record.DiscordThreadId, out var threadId))
             {
-                conversationThreadStates[pair.Key] = ThreadStatus.Missing;
+                conversationThreadStates[key] = ThreadStatus.Missing;
                 continue;
             }
 
             if (cachedAvailableThreads.ContainsKey(threadId))
             {
-                conversationThreadStates[pair.Key] = ThreadStatus.Known;
+                conversationThreadStates[key] = ThreadStatus.Known;
                 continue;
             }
 
@@ -144,7 +146,7 @@ public partial class ChatboxTab
             if (status == ThreadStatus.Known)
                 cachedAvailableThreads[threadId] = name;
 
-            conversationThreadStates[pair.Key] = status;
+            conversationThreadStates[key] = status;
         }
     }
 
@@ -160,23 +162,21 @@ public partial class ChatboxTab
                 Name = entry.Name,
                 World = entry.World,
                 Entry = entry,
-                ThreadId = plugin.Config.Chat.TellThreadMappings.TryGetValue(entry.Label, out var mapped) ? mapped : string.Empty,
+                ThreadId = plugin.Characters.ThreadFor(entry.Label) ?? string.Empty,
             };
         }
 
-        foreach (var pair in plugin.Config.Chat.TellThreadMappings)
+        foreach (var record in plugin.Characters.Threads())
         {
-            if (byKey.ContainsKey(pair.Key))
+            if (byKey.ContainsKey(record.Label))
                 continue;
 
-            SplitCorrespondent(pair.Key, out var name, out var world);
-
-            byKey[pair.Key] = new ConversationRow
+            byKey[record.Label] = new ConversationRow
             {
-                Key = pair.Key,
-                Name = name,
-                World = world,
-                ThreadId = pair.Value,
+                Key = record.Label,
+                Name = record.Name,
+                World = record.World,
+                ThreadId = record.DiscordThreadId!,
             };
         }
 
@@ -210,8 +210,7 @@ public partial class ChatboxTab
 
     private long MessageCountOf(string key)
     {
-        lock (plugin.Config.Stats)
-            return plugin.Config.Stats.TellStats.TryGetValue(key, out var count) ? count : 0L;
+        return plugin.Characters.TryGet(key, out var record) ? record.TellCount : 0L;
     }
 
     private void DrawConversationListRow(ConversationRow row, float rowWidth)
@@ -351,8 +350,7 @@ public partial class ChatboxTab
                     cachedAvailableThreads,
                     newId =>
                     {
-                        plugin.Config.Chat.TellThreadMappings[row.Key] = newId;
-                        Save();
+                        plugin.Characters.SetThread(row.Key, newId);
                         threadCacheStamp = DateTime.MinValue;
                     },
                     defaultLabel: "Select a thread...",
@@ -364,8 +362,7 @@ public partial class ChatboxTab
                         "Unlink the thread",
                         deleteWidth))
                 {
-                    plugin.Config.Chat.TellThreadMappings.Remove(row.Key);
-                    Save();
+                    plugin.Characters.SetThread(row.Key, null);
                     threadCacheStamp = DateTime.MinValue;
                 }
             },
@@ -426,8 +423,7 @@ public partial class ChatboxTab
             plugin.Chatbox.ForgetChannel(entry.Id);
         }
 
-        if (plugin.Config.Chat.TellThreadMappings.Remove(key))
-            Save();
+        plugin.Characters.SetThread(key, null);
 
         expandedConversationThreads.Remove(key);
         threadCacheStamp = DateTime.MinValue;
@@ -470,20 +466,5 @@ public partial class ChatboxTab
             hash = hash * 31 + char.ToLowerInvariant(c);
 
         return ConversationTileColors[(hash & int.MaxValue) % ConversationTileColors.Length];
-    }
-
-    private static void SplitCorrespondent(string key, out string name, out string world)
-    {
-        int index = key.IndexOf('@');
-
-        if (index > 0)
-        {
-            name = key[..index];
-            world = key[(index + 1)..];
-            return;
-        }
-
-        name = key;
-        world = string.Empty;
     }
 }

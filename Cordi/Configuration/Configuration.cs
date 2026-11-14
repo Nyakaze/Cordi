@@ -383,13 +383,16 @@ public class Configuration : IPluginConfiguration
         }
     }
 
+    public event Action? Saved;
+
     public void Save()
     {
         lock (SaveGate)
         {
             BuildCache();
 
-            var json = JsonConvert.SerializeObject(this, Formatting.Indented);
+            string json;
+            lock (Stats) json = JsonConvert.SerializeObject(this, Formatting.Indented);
             var path = ConfigFilePath;
             var tempPath = path + ".tmp";
 
@@ -404,7 +407,7 @@ public class Configuration : IPluginConfiguration
                     else
                         File.Move(tempPath, path);
 
-                    return;
+                    break;
                 }
                 catch (IOException) when (attempt < SaveRetryAttempts)
                 {
@@ -412,5 +415,7 @@ public class Configuration : IPluginConfiguration
                 }
             }
         }
+
+        Saved?.Invoke();
     }
 }

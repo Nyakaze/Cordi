@@ -7,4 +7,6 @@ namespace Cordi.Configuration;
 public class LodestoneConfig
 {
     public Dictionary<string, string> CharacterIdCache { get; set; } = new();
+
+    public bool ShouldSerializeCharacterIdCache() => !ConfigOffload.Characters;
 }
