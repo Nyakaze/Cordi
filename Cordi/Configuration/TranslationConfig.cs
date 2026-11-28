@@ -105,8 +105,6 @@ public class TranslationConfig
     public string LlmPrompt { get; set; } = string.Empty;
     public bool LlmSendContext { get; set; } = true;
 
-    public int MaxParallelRequests { get; set; } = 3;
-    public int RequestTimeoutSeconds { get; set; } = 20;
 
     public void Normalize()
     {

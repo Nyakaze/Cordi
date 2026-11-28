@@ -58,6 +58,7 @@ public sealed class ChatboxConversationPicker
     {
         _requestOpen = true;
         _query = string.Empty;
+        _collectedQuery = null;
     }
 
     public void SetChatboxBounds(Vector2 position, Vector2 size)
@@ -146,8 +147,16 @@ public sealed class ChatboxConversationPicker
         for (var i = 0; i < _entries.Count; i++) DrawRow(_entries[i]);
     }
 
+    private string? _collectedQuery;
+    private long _collectedAt;
+
     private void Collect(string query)
     {
+        var now = Environment.TickCount64;
+        if (_collectedQuery == query && now - _collectedAt < 500) return;
+
+        _collectedQuery = query;
+        _collectedAt = now;
         _entries.Clear();
 
         var all = Chatbox.AllConversations;

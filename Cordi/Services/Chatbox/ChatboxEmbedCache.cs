@@ -53,14 +53,39 @@ public sealed class ChatboxEmbedCache : IDisposable
 
     public int PendingFetches => _fetch.Pending;
 
+    internal static SocketsHttpHandler PublicOnlyHandler() => new()
+    {
+        AllowAutoRedirect = true,
+        MaxAutomaticRedirections = 5,
+        AutomaticDecompression = DecompressionMethods.All,
+        ConnectCallback = ConnectPublicOnlyAsync,
+    };
+
+    private static async ValueTask<Stream> ConnectPublicOnlyAsync(SocketsHttpConnectionContext context, CancellationToken token)
+    {
+        var target = context.DnsEndPoint;
+        var direct = string.Equals(target.Host, context.InitialRequestMessage.RequestUri?.IdnHost, StringComparison.OrdinalIgnoreCase);
+        var addresses = await Dns.GetHostAddressesAsync(target.Host, token).ConfigureAwait(false);
+
+        if (direct && Array.Exists(addresses, IsPrivateAddress))
+            throw new HttpRequestException($"Refusing to fetch {target.Host}: it points to a private address.");
+
+        var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(addresses, target.Port, token).ConfigureAwait(false);
+            return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
     private static HttpClient CreateClient()
     {
-        var handler = new HttpClientHandler
-        {
-            AllowAutoRedirect = true,
-            MaxAutomaticRedirections = 5,
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-        };
+        var handler = PublicOnlyHandler();
 
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12) };
         client.DefaultRequestHeaders.Add("User-Agent",
@@ -73,6 +98,7 @@ public sealed class ChatboxEmbedCache : IDisposable
     public ChatboxLinkEmbed? Get(string? url)
     {
         if (_disposed || string.IsNullOrWhiteSpace(url)) return null;
+        if (_embeds.TryGetValue(url, out var known)) return known;
         if (!IsFetchable(url, out var uri)) return null;
 
         var key = uri!.AbsoluteUri;
@@ -82,6 +108,14 @@ public sealed class ChatboxEmbedCache : IDisposable
 
         _fetch.Enqueue(key, ResolveAsync);
         return null;
+    }
+
+    private const int MaxRememberedEmbeds = 2000;
+
+    private void Remember(string url, ChatboxLinkEmbed embed)
+    {
+        if (_embeds.Count >= MaxRememberedEmbeds) _embeds.Clear();
+        _embeds[url] = embed;
     }
 
     public static bool IsFetchable(string url, out Uri? uri)
@@ -100,18 +134,25 @@ public sealed class ChatboxEmbedCache : IDisposable
         if (string.IsNullOrEmpty(host)) return true;
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
         if (host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)) return true;
-        if (!IPAddress.TryParse(host, out var address)) return false;
+        return IPAddress.TryParse(host, out var address) && IsPrivateAddress(address);
+    }
 
+    internal static bool IsPrivateAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
         if (IPAddress.IsLoopback(address)) return true;
-        if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal) return true;
+        if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6UniqueLocal) return true;
+        if (address.Equals(IPAddress.IPv6Any)) return true;
 
         var bytes = address.GetAddressBytes();
         if (bytes.Length != 4) return false;
 
         return bytes[0] switch
         {
+            0 => true,
             10 => true,
             127 => true,
+            100 when bytes[1] >= 64 && bytes[1] <= 127 => true,
             169 when bytes[1] == 254 => true,
             172 when bytes[1] >= 16 && bytes[1] <= 31 => true,
             192 when bytes[1] == 168 => true,
@@ -124,7 +165,7 @@ public sealed class ChatboxEmbedCache : IDisposable
         var stored = ReadStored(url);
         if (stored != null)
         {
-            _embeds[url] = stored;
+            Remember(url, stored);
             return;
         }
 
@@ -132,12 +173,12 @@ public sealed class ChatboxEmbedCache : IDisposable
         if (embed == null)
         {
             StoreEmpty(url);
-            if (!_disposed) _embeds[url] = new ChatboxLinkEmbed { Url = url };
+            if (!_disposed) Remember(url, new ChatboxLinkEmbed { Url = url });
             return;
         }
 
         Store(url, embed);
-        if (!_disposed) _embeds[url] = embed;
+        if (!_disposed) Remember(url, embed);
     }
 
     private async Task<ChatboxLinkEmbed?> FetchAsync(string url)

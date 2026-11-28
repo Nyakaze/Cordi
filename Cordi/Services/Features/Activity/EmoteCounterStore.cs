@@ -200,13 +200,24 @@ public sealed class EmoteCounterStore
         FlushIfDirty();
     }
 
-    public void FlushIfDirty()
+    private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan FailureBackoff = TimeSpan.FromMinutes(1);
+    private DateTime _nextFlushAt;
+
+    public void FlushIfDue(DateTime now)
+    {
+        if (now < _nextFlushAt) return;
+
+        _nextFlushAt = now + (FlushIfDirty() ? FlushInterval : FailureBackoff);
+    }
+
+    public bool FlushIfDirty()
     {
         CounterFile payload;
 
         lock (_gate)
         {
-            if (!_dirty) return;
+            if (!_dirty) return true;
 
             _dirty = false;
 
@@ -228,12 +239,14 @@ public sealed class EmoteCounterStore
         {
             File.WriteAllText(_tempPath, JsonSerializer.Serialize(payload, SerializerOptions));
             File.Move(_tempPath, _path, true);
+            return true;
         }
         catch (Exception ex)
         {
             lock (_gate) _dirty = true;
 
             _log.Log(LogSource, CordiLogLevel.Warning, "Failed to save the emote counters", ex);
+            return false;
         }
     }
 }

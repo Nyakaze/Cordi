@@ -95,7 +95,7 @@ public class NotificationManager
                     {
                         CordiNotificationType.Success => UiTheme.ColorSuccess,
                         CordiNotificationType.Error => UiTheme.ColorDanger,
-                        CordiNotificationType.Warning => new Vector4(1f, 0.64f, 0f, 1f),
+                        CordiNotificationType.Warning => UiTheme.ColorWarning,
                         _ => _theme.Accent
                     };
 
@@ -118,7 +118,7 @@ public class NotificationManager
                         {
                             CordiNotificationType.Success => UiTheme.ColorSuccessText,
                             CordiNotificationType.Error => UiTheme.ColorDangerText,
-                            CordiNotificationType.Warning => new Vector4(1f, 0.8f, 0.4f, 1f), // Lighter orange
+                            CordiNotificationType.Warning => UiTheme.ColorWarningTitle,
                             _ => _theme.Accent
                         };
                         if (n.Type == CordiNotificationType.Info) titleColor = UiTheme.ColorSuccessText;

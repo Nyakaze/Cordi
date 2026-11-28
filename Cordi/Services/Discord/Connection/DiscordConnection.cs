@@ -34,6 +34,7 @@ public sealed class DiscordConnection : IAsyncDisposable
 
     private readonly List<Func<CrovusClient, IDisposable>> _registrations = [];
     private readonly List<IDisposable> _subscriptions = [];
+    private readonly SemaphoreSlim _stopGate = new(1, 1);
 
     private CrovusClient? _client;
     private CancellationTokenSource? _cts;
@@ -63,14 +64,6 @@ public sealed class DiscordConnection : IAsyncDisposable
     public PresenceTracker? Presences => _client?.Presences;
 
     public event Func<ReadyEvent, Task>? Ready;
-
-    public IDisposable On<TEvent>(Func<TEvent, CancellationToken, Task> handler) where TEvent : DiscordEvent
-    {
-        if (_client is null)
-            throw new InvalidOperationException("The Discord connection has not been started.");
-
-        return _client.On(handler);
-    }
 
     public void Register<TEvent>(Func<TEvent, CancellationToken, Task> handler) where TEvent : DiscordEvent
     {
@@ -109,8 +102,6 @@ public sealed class DiscordConnection : IAsyncDisposable
             {
                 Token = token,
                 Intents = RequiredIntents,
-                EnableCache = true,
-                EnableRestLogging = false,
                 ResolveEntities = true,
                 SequentialDispatch = true,
                 MinimumLogLevel = LogLevel.Information,
@@ -142,7 +133,34 @@ public sealed class DiscordConnection : IAsyncDisposable
         _config.Save();
     }
 
+    public async Task ToggleAsync()
+    {
+        if (IsBusy) return;
+
+        if (_client is null)
+        {
+            await StartAsync();
+            return;
+        }
+
+        await StopAsync();
+        _config.Save();
+    }
+
     public async Task StopAsync()
+    {
+        await _stopGate.WaitAsync();
+        try
+        {
+            await StopCoreAsync();
+        }
+        finally
+        {
+            _stopGate.Release();
+        }
+    }
+
+    private async Task StopCoreAsync()
     {
         if (_client is null) return;
 

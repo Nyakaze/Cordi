@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Cordi.Configuration;
 using Cordi.Domain;
@@ -10,6 +12,23 @@ namespace Cordi.UI.Tabs;
 
 public partial class PartyRadarTab
 {
+    private List<CharacterRecord> archivePlayers = new();
+    private string? archiveQuery;
+    private int archiveCount = -1;
+    private long archiveAt;
+
+    private List<CharacterRecord> ArchivePlayers(int total)
+    {
+        var now = Environment.TickCount64;
+        if (archiveQuery == archiveSearch && archiveCount == total && now - archiveAt < 1000) return archivePlayers;
+
+        archivePlayers = plugin.RememberMe.SearchPlayers(archiveSearch);
+        archiveQuery = archiveSearch;
+        archiveCount = total;
+        archiveAt = now;
+        return archivePlayers;
+    }
+
     private void DrawArchiveCard()
     {
         int total = plugin.RememberMe.Count;
@@ -45,7 +64,7 @@ public partial class PartyRadarTab
                 theme.SpacerY(0.5f);
                 DrawArchiveSearch(innerWidth);
 
-                var players = plugin.RememberMe.SearchPlayers(archiveSearch);
+                var players = ArchivePlayers(total);
 
                 if (players.Count == 0)
                 {

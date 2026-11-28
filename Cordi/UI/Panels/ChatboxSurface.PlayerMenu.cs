@@ -84,7 +84,7 @@ public sealed partial class ChatboxSurface
         if (!_theme.MenuItem($"Reply in {ChatboxService.LabelFor(type)}", FontAwesomeIcon.Reply)) return;
 
         Config.LastSendChatType = type;
-        _plugin.Config.Save();
+        _plugin.Config.RequestSave();
         _focusInput = true;
     }
 

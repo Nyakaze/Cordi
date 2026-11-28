@@ -52,6 +52,10 @@ public sealed partial class UiTheme
     public static readonly Vector4 ColorDanger = new(0.565f, 0.0f, 0.0f, 1f);
     public static readonly Vector4 ColorDangerText = new(1.0f, 0.4f, 0.4f, 1f);
     public static readonly Vector4 ColorWarningText = new(1.0f, 0.8f, 0.2f, 1f);
+    public static readonly Vector4 ColorWarning = new(1f, 0.64f, 0f, 1f);
+    public static readonly Vector4 ColorWarningTitle = new(1f, 0.8f, 0.4f, 1f);
+    public static readonly Vector4 Transparent = new(0f, 0f, 0f, 0f);
+    public static readonly Vector4 ShadowColor = new(0f, 0f, 0f, 0.8f);
 
     public static readonly Vector4 LinkItem = new(0.80f, 0.90f, 1f, 1f);
     public static readonly Vector4 LinkStatus = new(0.50f, 0.95f, 0.65f, 1f);

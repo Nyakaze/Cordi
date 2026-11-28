@@ -13,7 +13,7 @@ public sealed partial class ChatboxSurface
     private DateTime _draftChangedAt;
 
     private ChatboxDrafts<PendingUpload> Drafts =>
-        _draftBook ??= new ChatboxDrafts<PendingUpload>(() => Config, () => _plugin.Config.Save(), text => _fonts.Expand(text));
+        _draftBook ??= new ChatboxDrafts<PendingUpload>(() => Config, () => _plugin.Config.RequestSave(), text => _fonts.Expand(text));
 
     private void SwitchDraft(string channelId)
     {
@@ -23,7 +23,11 @@ public sealed partial class ChatboxSurface
             return;
         }
 
-        if (Drafts.Switch(channelId, new ChatboxDraft<PendingUpload>(_input, _replyTarget, _uploads)) is not { } draft) return;
+        if (Drafts.Switch(channelId, new ChatboxDraft<PendingUpload>(_input, _replyTarget, _uploads)) is not { } draft)
+        {
+            _replyTarget = null;
+            return;
+        }
 
         var uploads = ReferenceEquals(draft.Uploads, _uploads) ? null : draft.Uploads;
         _input = draft.Text;

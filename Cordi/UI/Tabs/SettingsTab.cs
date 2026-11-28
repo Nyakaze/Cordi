@@ -81,7 +81,7 @@ public class SettingsTab : ConfigTabBase
                             {
                                 plugin.Config.Audio.OutputDevice =
                                     Guid.TryParse(key, out var parsed) ? parsed : Guid.Empty;
-                                plugin.Config.Save();
+                                plugin.Config.RequestSave();
                             },
                             width);
                     },
@@ -177,7 +177,7 @@ public class SettingsTab : ConfigTabBase
                         if (_accentDirty && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
                         {
                             plugin.Config.Appearance.AccentColor = UiTheme.ToAccentHex(UiTheme.GlobalAccent);
-                            plugin.Config.Save();
+                            plugin.Config.RequestSave();
                             _accentDirty = false;
                         }
 
@@ -199,7 +199,7 @@ public class SettingsTab : ConfigTabBase
             return;
 
         plugin.Config.Appearance.AccentColor = UiTheme.ToAccentHex(UiTheme.GlobalAccent);
-        plugin.Config.Save();
+        plugin.Config.RequestSave();
         _accentDirty = false;
     }
 
@@ -354,12 +354,12 @@ public class SettingsTab : ConfigTabBase
                         if (string.IsNullOrWhiteSpace(value))
                         {
                             config.TargetUserId = 0;
-                            plugin.Config.Save();
+                            plugin.Config.RequestSave();
                         }
                         else if (ulong.TryParse(value, out var parsed))
                         {
                             config.TargetUserId = parsed;
-                            plugin.Config.Save();
+                            plugin.Config.RequestSave();
                         }
                     }
                 },
@@ -401,7 +401,7 @@ public class SettingsTab : ConfigTabBase
                         fontConfig.GlobalScale = pending;
                         UiTheme.GlobalFontScale = pending;
                         _tempFontScale = null;
-                        plugin.Config.Save();
+                        plugin.Config.RequestSave();
                     },
                     rowWidth: innerWidth);
 
@@ -418,7 +418,7 @@ public class SettingsTab : ConfigTabBase
                         _tempFontScale = null;
                         fontConfig.GlobalScale = 1.0f;
                         UiTheme.GlobalFontScale = 1.0f;
-                        plugin.Config.Save();
+                        plugin.Config.RequestSave();
                     });
             },
             label: "Font");

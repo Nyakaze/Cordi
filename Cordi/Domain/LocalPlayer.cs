@@ -12,6 +12,7 @@ public sealed class LocalPlayer : Player
     }
 
     public string CurrentWorld { get; private set; } = string.Empty;
+    private uint _currentWorldId;
     public uint ClassJobId { get; private set; }
     public string ClassJobAbbreviation { get; private set; } = string.Empty;
     public byte Level { get; private set; }
@@ -39,9 +40,20 @@ public sealed class LocalPlayer : Player
     {
         try
         {
-            CurrentWorld = pc.CurrentWorld.Value.Name.ExtractText();
-            ClassJobId = pc.ClassJob.RowId;
-            ClassJobAbbreviation = pc.ClassJob.Value.Abbreviation.ToString();
+            var worldId = pc.CurrentWorld.RowId;
+            if (worldId != _currentWorldId || CurrentWorld.Length == 0)
+            {
+                CurrentWorld = pc.CurrentWorld.Value.Name.ExtractText();
+                _currentWorldId = worldId;
+            }
+
+            var jobId = pc.ClassJob.RowId;
+            if (jobId != ClassJobId || ClassJobAbbreviation.Length == 0)
+            {
+                ClassJobId = jobId;
+                ClassJobAbbreviation = pc.ClassJob.Value.Abbreviation.ToString();
+            }
+
             Level = pc.Level;
             TerritoryId = Service.ClientState.TerritoryType;
         }

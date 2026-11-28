@@ -324,31 +324,31 @@ public class DiscordSlashCommandService : IDisposable
         };
     }
 
-    public async Task RegisterCommandsAsync()
+    public async Task<bool> RegisterCommandsAsync()
     {
         if (Context is not { } context)
         {
             Log.Warning(LogSource, "Cannot register commands: Discord client is null (not connected?).");
-            return;
+            return false;
         }
 
         if (context.ApplicationId is not { } applicationId)
         {
             Log.Warning(LogSource, "Cannot register commands: application id is unknown.");
-            return;
+            return false;
         }
 
         var config = _config.SlashCommands;
         if (!config.Enabled)
         {
             Log.Warning(LogSource, "Cannot register commands: slash commands are disabled in settings.");
-            return;
+            return false;
         }
 
         if (ResolveGuildId() is not { } guildId)
         {
             Log.Warning(LogSource, "Cannot register commands: the bot is not in a guild yet.");
-            return;
+            return false;
         }
 
         try
@@ -364,10 +364,13 @@ public class DiscordSlashCommandService : IDisposable
 
             if (skipped > 0)
                 Log.Warning(LogSource, $"{skipped} command(s) skipped — Discord limit is {DiscordMaxGuildCommands} guild commands.");
+
+            return true;
         }
         catch (Exception ex)
         {
             Log.Error(LogSource, $"Failed to register slash commands: {ex}");
+            return false;
         }
     }
 
@@ -889,11 +892,7 @@ public class DiscordSlashCommandService : IDisposable
                 return;
             }
 
-            MemoryStream? screenshotStream = null;
-            await CordiPlugin.Framework.RunOnFrameworkThread(() =>
-            {
-                screenshotStream = _screenshotService.CaptureGameWindow();
-            });
+            var screenshotStream = await Task.Run(_screenshotService.CaptureGameWindow);
 
             if (screenshotStream == null)
             {
@@ -948,11 +947,6 @@ public class DiscordSlashCommandService : IDisposable
     public int GetEnabledCommandCount()
     {
         return _config.SlashCommands.Commands.Count(c => c.IsEnabled);
-    }
-
-    public bool WouldExceedLimit(int additional = 1)
-    {
-        return GetEnabledCommandCount() + additional > MaxUserCommands;
     }
 
     public void Dispose()

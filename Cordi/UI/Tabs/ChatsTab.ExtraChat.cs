@@ -88,7 +88,7 @@ public partial class ChatsTab
                 if (theme.NumberInput($"##ec-num-{key}", pos, numWidth, ref number, 0, 8))
                 {
                     connection.ExtraChatNumber = number;
-                    plugin.Config.Save();
+                    plugin.Config.RequestSave();
                 }
 
                 ImGui.SetCursorScreenPos(new Vector2(pos.X + numWidth + gap, pos.Y));
@@ -99,7 +99,7 @@ public partial class ChatsTab
                     newId =>
                     {
                         connection.DiscordChannelId = newId;
-                        plugin.Config.Save();
+                        plugin.Config.RequestSave();
                     },
                     defaultLabel: "Select a Channel...",
                     showLabel: false,
@@ -121,7 +121,7 @@ public partial class ChatsTab
                             return;
 
                         current.DiscordChannelId = newId;
-                        plugin.Config.Save();
+                        plugin.Config.RequestSave();
                     });
                 }
 
@@ -133,7 +133,7 @@ public partial class ChatsTab
                         dropdownHeight))
                 {
                     plugin.Config.Chat.ExtraChatMappings.Remove(key);
-                    plugin.Config.Save();
+                    plugin.Config.RequestSave();
                 }
             },
             rowWidth: rowWidth);
@@ -209,7 +209,7 @@ public partial class ChatsTab
             if (plugin.Config.Chat.AddExtraChatMapping(key, state.Value))
             {
                 extraChatAddState = null;
-                plugin.Config.Save();
+                plugin.Config.RequestSave();
             }
         }
 

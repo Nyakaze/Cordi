@@ -63,9 +63,12 @@ public sealed class ConversationWindow : ThemedWindow, IDisposable
 
     public override bool DrawConditions()
     {
-        if (!Config.Enabled || !Config.Conversations.Enabled) return false;
-        if (!Cordi.Service.ClientState.IsLoggedIn && Config.HideWhenNotLoggedIn) return false;
-        return base.DrawConditions();
+        var visible = Config.Enabled && Config.Conversations.Enabled
+                      && (Cordi.Service.ClientState.IsLoggedIn || !Config.HideWhenNotLoggedIn)
+                      && base.DrawConditions();
+
+        if (!visible) Chatbox.SetChannelViewed(ChannelId, false);
+        return visible;
     }
 
     protected override void OnPreDraw()

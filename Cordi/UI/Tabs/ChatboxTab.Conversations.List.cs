@@ -49,12 +49,29 @@ public partial class ChatboxTab
         public string ThreadId { get; init; } = string.Empty;
     }
 
+    private List<ConversationRow>? conversationRows;
+    private List<ConversationRow>? conversationMatches;
+    private long conversationRowsAt;
+    private string? conversationRowsFilter;
+    private ConversationSort conversationRowsSort;
+
     private void DrawConversationListCard()
     {
         RefreshThreadCache();
 
-        var rows = BuildConversationRows();
-        var matches = FilterConversationRows(rows);
+        var now = Environment.TickCount64;
+        if (conversationRows == null || now - conversationRowsAt > 500
+            || conversationRowsFilter != conversationFilter || conversationRowsSort != plugin.Config.Chat.ConversationSort)
+        {
+            conversationRows = BuildConversationRows();
+            conversationMatches = FilterConversationRows(conversationRows);
+            conversationRowsAt = now;
+            conversationRowsFilter = conversationFilter;
+            conversationRowsSort = plugin.Config.Chat.ConversationSort;
+        }
+
+        var rows = conversationRows;
+        var matches = conversationMatches!;
 
         Card.Draw(
             "conversation-list",
@@ -313,8 +330,9 @@ public partial class ChatboxTab
                 UiTheme.TileAmber,
                 "Clear this conversation's history"))
         {
-            if (row.Entry != null)
-                plugin.Chatbox.ForgetChannel(row.Entry.Id);
+            if (row.Entry is { } entry)
+                Confirm("Clear this conversation?", $"Deletes every stored message with {row.Key}. This cannot be undone.",
+                    () => plugin.Chatbox.ForgetChannel(entry.Id));
         }
 
         if (theme.DeleteAction(
@@ -322,7 +340,9 @@ public partial class ChatboxTab
                 new Vector2(pos.X + width - size, pos.Y),
                 "Forget this person, their history and their Discord thread"))
         {
-            pendingConversationRemoveId = row.Key;
+            var key = row.Key;
+            Confirm($"Forget {key}?", "Removes the conversation, its history and the link to its Discord thread. This cannot be undone.",
+                () => pendingConversationRemoveId = key);
         }
     }
 

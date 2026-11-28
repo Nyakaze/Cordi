@@ -87,7 +87,6 @@ public sealed partial class ChatboxSurface : IDisposable
 
     public void Draw()
     {
-        _navDirty = true;
         _picker.SetChatboxBounds(ImGui.GetWindowPos(), ImGui.GetWindowSize());
         _gifPicker.SetChatboxBounds(ImGui.GetWindowPos(), ImGui.GetWindowSize());
         _dmPicker.SetChatboxBounds(ImGui.GetWindowPos(), ImGui.GetWindowSize());
@@ -310,7 +309,7 @@ public sealed partial class ChatboxSurface : IDisposable
                 StoredNavWidth = Math.Clamp(StoredNavWidth * scale + delta, minNav, maxNav) / scale;
         }
 
-        if (ImGui.IsItemDeactivated()) _plugin.Config.Save();
+        if (ImGui.IsItemDeactivated()) _plugin.Config.RequestSave();
 
         if (!hovered && !held) return;
 

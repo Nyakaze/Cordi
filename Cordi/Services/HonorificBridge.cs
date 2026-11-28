@@ -5,7 +5,7 @@ using Dalamud.Game.ClientState.Objects.SubKinds;
 
 namespace Cordi.Services
 {
-    public class HonorificBridge : IDisposable
+    public class HonorificBridge
     {
         private const string LogSource = "Honorific";
 
@@ -15,7 +15,8 @@ namespace Cordi.Services
         private readonly ICallGateSubscriber<int, string, object> _setCharacterTitle;
         private readonly ICallGateSubscriber<int, object> _clearCharacterTitle;
 
-        public bool IsAvailable { get; private set; } = false;
+        public bool IsAvailable =>
+            System.Linq.Enumerable.Any(_pluginInterface.InstalledPlugins, p => p.InternalName == "Honorific" && p.IsLoaded);
 
         public HonorificBridge(IDalamudPluginInterface pi, CordiLogService log)
         {
@@ -28,7 +29,7 @@ namespace Cordi.Services
 
         public void SetTitle(IPlayerCharacter character, string title, bool isPrefix = false, System.Numerics.Vector3? color = null, System.Numerics.Vector3? glow = null, int? gradientColourSet = null, int? gradientAnimationStyle = null)
         {
-            if (character == null) return;
+            if (character == null || !IsAvailable) return;
             try
             {
                 var dict = new System.Collections.Generic.Dictionary<string, object>
@@ -57,21 +58,15 @@ namespace Cordi.Services
 
         public void ClearTitle(IPlayerCharacter character)
         {
-            if (character == null) return;
+            if (character == null || !IsAvailable) return;
             try
             {
-
                 _clearCharacterTitle.InvokeAction(0);
             }
             catch (Exception ex)
             {
                 _log.Info(LogSource, $"Honorific could not clear the title: {ex.Message}");
             }
-        }
-
-        public void Dispose()
-        {
-
         }
     }
 }

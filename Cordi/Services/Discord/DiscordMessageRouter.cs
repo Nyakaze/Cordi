@@ -129,8 +129,7 @@ public class DiscordMessageRouter
         }
 
         return RelayAsync(message, channelId, true,
-            content => Service.Framework.RunOnFrameworkThread(
-                () => _chat.SendMessage($"/ecl{connection.ExtraChatNumber} {content}")),
+            content => _chat.SendCommandAsync($"/ecl{connection.ExtraChatNumber} {content}"),
             content => $"Forwarded to ExtraChat {connection.ExtraChatNumber} ({label}): {content}",
             () => $"Failed to forward message to ExtraChat {label}");
     }
@@ -193,7 +192,7 @@ public class DiscordMessageRouter
     {
         try
         {
-            await message.DeleteAsync();
+            await message.RequireContext().Services.Messages.DeleteAsync(message);
         }
         catch (Exception ex)
         {

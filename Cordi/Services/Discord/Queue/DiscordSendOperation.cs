@@ -12,5 +12,4 @@ public class DiscordSendOperation
     public int MaxAttempts { get; init; } = 3;
 
     public int Attempts { get; internal set; }
-    public DateTime EnqueuedAt { get; } = DateTime.UtcNow;
 }

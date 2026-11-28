@@ -197,20 +197,8 @@ public partial class SlashCommandsTab : ConfigTabBase
 
         var snapshot = CloneCommand(command);
 
-        Task.Run(async () =>
-        {
-            try
-            {
-                await service.RegisterSingleCommandAsync(snapshot);
-            }
-            catch (Exception ex)
-            {
-                plugin.NotificationManager.Add(
-                    "Slash Commands",
-                    $"Saved locally but Discord rejected /{snapshot.Name}: {ex.Message}",
-                    CordiNotificationType.Warning);
-            }
-        });
+        RunInBackground(() => service.RegisterSingleCommandAsync(snapshot),
+            ex => $"Saved locally but Discord rejected /{snapshot.Name}: {ex.Message}");
     }
 
     private void PushRemoval(string commandName)
@@ -218,20 +206,8 @@ public partial class SlashCommandsTab : ConfigTabBase
         if (!Config.Enabled || SlashService is not { } service)
             return;
 
-        Task.Run(async () =>
-        {
-            try
-            {
-                await service.UnregisterSingleCommandAsync(commandName);
-            }
-            catch (Exception ex)
-            {
-                plugin.NotificationManager.Add(
-                    "Slash Commands",
-                    $"Could not remove /{commandName} from Discord: {ex.Message}",
-                    CordiNotificationType.Warning);
-            }
-        });
+        RunInBackground(() => service.UnregisterSingleCommandAsync(commandName),
+            ex => $"Could not remove /{commandName} from Discord: {ex.Message}");
     }
 
     private void SyncAll()
@@ -239,20 +215,12 @@ public partial class SlashCommandsTab : ConfigTabBase
         if (SlashService is not { } service)
             return;
 
-        Task.Run(async () =>
+        RunInBackground(async () =>
         {
-            try
-            {
-                await service.RegisterCommandsAsync();
-                plugin.NotificationManager.Add(
-                    "Slash Commands", "Commands synced with Discord.", CordiNotificationType.Success);
-            }
-            catch (Exception ex)
-            {
-                plugin.NotificationManager.Add(
-                    "Slash Commands", $"Sync failed: {ex.Message}", CordiNotificationType.Error);
-            }
-        });
+            var synced = await service.RegisterCommandsAsync();
+            Notify(synced ? "Commands synced with Discord." : "Nothing was synced. Check the Logs tab for why.",
+                synced ? CordiNotificationType.Success : CordiNotificationType.Warning);
+        }, ex => $"Sync failed: {ex.Message}", CordiNotificationType.Error);
     }
 
     private void UnregisterAll()
@@ -260,21 +228,29 @@ public partial class SlashCommandsTab : ConfigTabBase
         if (SlashService is not { } service)
             return;
 
+        RunInBackground(async () =>
+        {
+            await service.UnregisterAllCommandsAsync();
+            Notify("All Cordi commands removed from Discord.", CordiNotificationType.Success);
+        }, ex => $"Removal failed: {ex.Message}", CordiNotificationType.Error);
+    }
+
+    private void Notify(string message, CordiNotificationType type) =>
+        plugin.NotificationManager.Add("Slash Commands", message, type);
+
+    private void RunInBackground(Func<Task> work, Func<Exception, string> failure,
+        CordiNotificationType failureType = CordiNotificationType.Warning) =>
         Task.Run(async () =>
         {
             try
             {
-                await service.UnregisterAllCommandsAsync();
-                plugin.NotificationManager.Add(
-                    "Slash Commands", "All Cordi commands removed from Discord.", CordiNotificationType.Success);
+                await work();
             }
             catch (Exception ex)
             {
-                plugin.NotificationManager.Add(
-                    "Slash Commands", $"Removal failed: {ex.Message}", CordiNotificationType.Error);
+                Notify(failure(ex), failureType);
             }
         });
-    }
 
     private IEnumerable<CustomSlashCommand> CommandsInGroup(string group) =>
         Config.Commands.Where(c => string.Equals(NormalizeGroup(c.Group), group, StringComparison.OrdinalIgnoreCase));

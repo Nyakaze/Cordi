@@ -16,23 +16,40 @@ public sealed partial class ChatboxService
         if (entry.XivimImported) return;
         if (!ConversationSettings.ImportXivimHistory) return;
 
-        ImportXivimHistory(entry);
+        entry.XivimImported = true;
+        var config = BuildConversationChannel(entry);
+
+        _log.FireAndForget(System.Threading.Tasks.Task.Run(() =>
+        {
+            var pending = StoreXivimHistory(entry, config);
+            if (pending.Count == 0) return;
+
+            _log.FireAndForget(
+                Service.Framework.RunOnFrameworkThread(() => ApplyXivimHistory(entry, pending)),
+                "Chatbox", $"Failed to show imported history for {entry.Label}");
+        }), "Chatbox", $"XIVInstantMessenger import failed for {entry.Label}");
     }
 
     public int ImportXivimHistory(ConversationConfig entry)
     {
         entry.XivimImported = true;
 
+        var pending = StoreXivimHistory(entry, BuildConversationChannel(entry));
+        if (pending.Count > 0) ApplyXivimHistory(entry, pending);
+        return pending.Count;
+    }
+
+    private List<ChatboxMessage> StoreXivimHistory(ConversationConfig entry, ChatboxChannelConfig config)
+    {
+        var pending = new List<ChatboxMessage>();
+
         var path = XivimLogs.LocateLog(entry.Name, entry.World);
-        if (path == null) return 0;
+        if (path == null) return pending;
 
         var lines = XivimLogs.Read(path);
-        if (lines.Count == 0) return 0;
+        if (lines.Count == 0) return pending;
 
-        var config = BuildConversationChannel(entry);
         var known = Store.Fingerprints(entry.Id);
-        var pending = new List<ChatboxMessage>(lines.Count);
-
         foreach (var line in lines)
         {
             var message = BuildImportedMessage(entry, config, line);
@@ -42,7 +59,7 @@ public sealed partial class ChatboxService
             pending.Add(message);
         }
 
-        if (pending.Count == 0) return 0;
+        if (pending.Count == 0) return pending;
 
         var start = Math.Min(0L, Store.LowestSeq()) - pending.Count;
 
@@ -50,7 +67,11 @@ public sealed partial class ChatboxService
             pending[i].Seq = start + i;
 
         Store.InsertHistory(pending);
+        return pending;
+    }
 
+    private void ApplyXivimHistory(ConversationConfig entry, List<ChatboxMessage> pending)
+    {
         var newest = pending[^1].Timestamp.ToUniversalTime().Ticks;
         if (newest > entry.LastActivityTicks) entry.LastActivityTicks = newest;
 
@@ -59,8 +80,6 @@ public sealed partial class ChatboxService
         _log.Info(
             "Chatbox",
             $"Imported {pending.Count} message(s) for {entry.Label} from XIVInstantMessenger.");
-
-        return pending.Count;
     }
 
     public (int People, int Messages) ImportAllXivimHistory()

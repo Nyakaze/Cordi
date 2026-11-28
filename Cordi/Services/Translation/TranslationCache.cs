@@ -158,15 +158,23 @@ public sealed class TranslationCache
         }
     }
 
+    private volatile bool _closed;
+
+    public void Close()
+    {
+        _closed = true;
+        Save();
+    }
+
     private void ScheduleSave()
     {
-        if (Interlocked.Exchange(ref _saveScheduled, 1) == 1) return;
+        if (_closed || Interlocked.Exchange(ref _saveScheduled, 1) == 1) return;
 
         _ = Task.Run(async () =>
         {
             await Task.Delay(2000).ConfigureAwait(false);
             Interlocked.Exchange(ref _saveScheduled, 0);
-            Save();
+            if (!_closed) Save();
         });
     }
 }

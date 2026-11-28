@@ -15,7 +15,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace Cordi.Services.Features;
 
-public class PartyService : IDisposable
+public class PartyService
 {
     private readonly Configuration.Configuration _config;
     private readonly CordiLogService Log;
@@ -55,17 +55,14 @@ public class PartyService : IDisposable
 
     public void OnFrameworkUpdate(IFramework framework)
     {
-        if (!_config.Party.Enabled)
+        if (!_config.Party.Enabled || Service.ObjectTable.LocalPlayer == null)
         {
-            if (currentPartyMembers.Count > 0) currentPartyMembers.Clear();
-            if (_partyMembers.Count > 0) _partyMembers.Clear();
+            ForgetParty();
             return;
         }
 
         if (Service.Condition[ConditionFlag.BetweenAreas])
             return;
-
-        if (Service.ObjectTable.LocalPlayer == null) return;
 
         var partyList = Service.PartyList;
 
@@ -122,10 +119,26 @@ public class PartyService : IDisposable
 
         if (_config.Party.ExcludeAlliance && partyList.IsAlliance)
         {
-            if (currentPartyMembers.Count > 0) currentPartyMembers.Clear();
-            if (_partyMembers.Count > 0) _partyMembers.Clear();
+            ForgetParty();
             return;
         }
+
+        ApplyMembers(newMembers, memberData);
+    }
+
+    private bool _seeded;
+
+    private void ForgetParty()
+    {
+        _seeded = false;
+        if (currentPartyMembers.Count > 0) currentPartyMembers.Clear();
+        if (_partyMembers.Count > 0) _partyMembers.Clear();
+    }
+
+    internal void ApplyMembers(HashSet<ulong> newMembers, Dictionary<ulong, (string Name, string World, uint JobId)> memberData)
+    {
+        var announce = _seeded;
+        _seeded = true;
 
         var joins = new List<(ulong Id, string Name, string World, uint JobId)>();
         foreach (var id in newMembers)
@@ -178,29 +191,26 @@ public class PartyService : IDisposable
         }
         _partyMembers = newList;
 
-        foreach (var join in joins)
+        if (announce)
         {
-            _ = NotifyJoin(join.Name, join.World, join.JobId, newMembers.Count);
-        }
+            foreach (var join in joins)
+                Log.FireAndForget(NotifyJoin(join.Name, join.World, join.JobId, newMembers.Count), LogSource, $"Join notice for {join.Name} failed");
 
-        foreach (var id in leaves)
-        {
-            NotifyLeave(id, newMembers.Count);
-        }
+            foreach (var id in leaves)
+                Log.FireAndForget(NotifyLeave(id, newMembers.Count), LogSource, "Leave notice failed");
 
-        if (currentPartyMembers.Count < 8 && newMembers.Count == 8)
-        {
-            Log.Info(LogSource, "Party is full (8/8)");
-            if (_config.Party.NotifyFull)
+            if (currentPartyMembers.Count < 8 && newMembers.Count == 8)
             {
-                _ = SendDiscordNotificationAsync("Party Full", "The party is now full (8/8)!", 0x7289DA);
-            }
+                Log.Info(LogSource, "Party is full (8/8)");
+                if (_config.Party.NotifyFull)
+                    Log.FireAndForget(SendDiscordNotificationAsync("Party Full", "The party is now full (8/8)!", 0x7289DA), LogSource, "Party full notice failed");
 
-            if (_config.Party.AutoSendSummary)
-            {
-                _ = SendPartySummary();
+                if (_config.Party.AutoSendSummary)
+                    Log.FireAndForget(SendPartySummary(), LogSource, "Party summary failed");
             }
         }
+
+        foreach (var id in leaves) memberCache.Remove(id);
 
         currentPartyMembers.Clear();
         foreach (var id in newMembers) currentPartyMembers.Add(id);
@@ -363,7 +373,7 @@ public class PartyService : IDisposable
         }
     }
 
-    private async void NotifyLeave(ulong id, int count)
+    private async Task NotifyLeave(ulong id, int count)
     {
         try
         {
@@ -469,17 +479,13 @@ public class PartyService : IDisposable
         await _discordNotifier.UpdateNotificationAsync(msgId, title, description, color, character);
     }
 
-    public async void DebugTriggerLeave(string name, string world)
+    public void DebugTriggerLeave(string name, string world)
     {
         var id = (ulong)(name + world).GetHashCode();
         memberCache[id] = (name, world);
-        NotifyLeave(id, Math.Max(0, currentPartyMembers.Count - 1));
+        Log.FireAndForget(NotifyLeave(id, Math.Max(0, currentPartyMembers.Count - 1)), LogSource, "Leave notice failed");
     }
     public void DebugTriggerFull() => _ = SendPartySummary();
-
-    public void Dispose()
-    {
-    }
 
     private string CleanRaidName(string name)
     {

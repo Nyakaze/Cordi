@@ -7,7 +7,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Cordi.Attributes;
 using Cordi.Packets;
-using Cordi.Packets.Factory;
 using Cordi.Packets.Handler;
 using Cordi.Packets.Handler.Chat;
 using Cordi.Services;
@@ -51,8 +50,7 @@ public class CordiPlugin : IDalamudPlugin
     private readonly CordiCommandManager<CordiPlugin> commandManager;
     private readonly ConfigWindow configWindow;
     public ConfigWindow MainConfigWindow => configWindow;
-    public readonly DiscordWindow discordWindow;
-    public DiscordHandler Discord { get; set; }
+    public Cordi.Services.Discord.Send.DiscordSender Discord { get; set; }
     public LodestoneService Lodestone { get; private set; }
     public TomestoneService Tomestone { get; private set; }
     public GameBlacklistService GameBlacklist { get; private set; }
@@ -66,7 +64,6 @@ public class CordiPlugin : IDalamudPlugin
     public ScreenshotService Screenshot { get; private set; }
 
 
-    static readonly IPluginLog Logger = Service.Log;
 
     public Cordi.Configuration.Configuration Config = null!;
 
@@ -109,7 +106,6 @@ public class CordiPlugin : IDalamudPlugin
 
     public static bool CinematicActive => GposeActive || CutsceneActive;
 
-    public IPlayerCharacter cachedLocalPlayer;
 
 
     public string Name => "Cordi";
@@ -144,12 +140,12 @@ public class CordiPlugin : IDalamudPlugin
         Plugin = this;
         ECommonsMain.Init(PluginInterface, this);
         PluginInterface.Create<Service>();
-        InitializeConfig();
+        LogService = new CordiLogService();
+        Config = Cordi.Configuration.Configuration.Load(PluginInterface, LogService);
 
         _provider = ServiceRegistration.Build(
             this, Config, windowSystem, PluginInterface, CommandManager, ChatGui, Framework, ClientState);
 
-        LogService = _provider.GetRequiredService<CordiLogService>();
         CacheRegistry = _provider.GetRequiredService<ICacheRegistry>();
         Characters = _provider.GetRequiredService<CharacterStore>();
         Players = _provider.GetRequiredService<PlayerRegistry>();
@@ -163,7 +159,7 @@ public class CordiPlugin : IDalamudPlugin
         GameBlacklist = _provider.GetRequiredService<GameBlacklistService>();
         Webhook = _provider.GetRequiredService<DiscordWebhookService>();
         AdvertisementFilterService = _provider.GetRequiredService<AdvertisementFilterService>();
-        Discord = _provider.GetRequiredService<DiscordHandler>();
+        Discord = _provider.GetRequiredService<Cordi.Services.Discord.Send.DiscordSender>();
         Screenshot = _provider.GetRequiredService<ScreenshotService>();
         SlashCommandService = _provider.GetRequiredService<DiscordSlashCommandService>();
         EmbedFactory = _provider.GetRequiredService<DiscordEmbedFactory>();
@@ -202,13 +198,11 @@ public class CordiPlugin : IDalamudPlugin
         Cordi.UI.Themes.UiTheme.GlobalAccent = Cordi.UI.Themes.UiTheme.ParseAccent(Config.Appearance.AccentColor);
 
         configWindow = _provider.GetRequiredService<ConfigWindow>();
-        discordWindow = _provider.GetRequiredService<DiscordWindow>();
         PeeperWindow = _provider.GetRequiredService<PeeperWindow>();
         this.EmoteLogWindow = _provider.GetRequiredService<EmoteLogWindow>();
         CombinedWindow = _provider.GetRequiredService<CombinedWindow>();
         ChatboxWindow = _provider.GetRequiredService<ChatboxWindow>();
 
-        windowSystem.AddWindow(discordWindow);
         windowSystem.AddWindow(configWindow);
         windowSystem.AddWindow(PeeperWindow);
         windowSystem.AddWindow(this.EmoteLogWindow);
@@ -227,24 +221,14 @@ public class CordiPlugin : IDalamudPlugin
         this.commandManager = _provider.GetRequiredService<CordiCommandManager<CordiPlugin>>();
 
         LogService.Info("Plugin", "Cordi plugin loading");
-        Task.Run(async () =>
+        LogService.FireAndForget(Task.Run(Lodestone.InitializeAsync), "Lodestone", "Lodestone setup failed");
+        LogService.FireAndForget(Task.Run(Cordi.Services.Chatbox.ChatboxContentParser.WarmItemNames), "Chatbox", "Item name lookup failed to load");
+        LogService.FireAndForget(Task.Run(DiscordConnection.StartAsync), "Discord", "The bot could not be started");
+
+        Framework.RunOnTick(() =>
         {
-            LogService.Info("Plugin", "Initializing services...");
-            await Lodestone.InitializeAsync();
-            LogService.Debug("Lodestone", "Initialized");
-            await Tomestone.InitializeAsync();
-            LogService.Debug("Tomestone", "Initialized");
-            await this.Discord.Start();
-            LogService.Info("Discord", "Bot started");
-
-
-        });
-
-        Task.Run(async () =>
-        {
-            await Task.Delay(1000);
             if (Service.ClientState.IsLoggedIn) ApplyOpenOnLogin();
-        });
+        }, TimeSpan.FromSeconds(1));
 
         Service.Chat.ChatMessageUnhandled += ChatOnChatMessage;
         Service.Chat.ChatMessage += ChatOnSuppressibleMessage;
@@ -258,46 +242,6 @@ public class CordiPlugin : IDalamudPlugin
         FrameworkScheduler.Bind();
     }
 
-    private void InitializeConfig()
-    {
-        var oldConfig = PluginInterface.ConfigFile;
-        var newConfigDir = PluginInterface.ConfigDirectory;
-        var newConfigFile = Path.Combine(newConfigDir.FullName, "Config.json");
-
-        if (!newConfigDir.Exists)
-        {
-            newConfigDir.Create();
-        }
-
-        if (oldConfig.Exists && !File.Exists(newConfigFile))
-        {
-            try
-            {
-                oldConfig.MoveTo(newConfigFile);
-                Logger.Info($"Migrated config from {oldConfig.FullName} to {newConfigFile}");
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(ex, "Failed to migrate config file.");
-            }
-        }
-
-        if (File.Exists(newConfigFile))
-        {
-            try
-            {
-                var json = File.ReadAllText(newConfigFile);
-                Config = JsonConvert.DeserializeObject<Cordi.Configuration.Configuration>(json) ?? new Cordi.Configuration.Configuration();
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(ex, "Failed to load config file.");
-            }
-        }
-
-        Config ??= new Cordi.Configuration.Configuration();
-        Config.Initialize(PluginInterface);
-    }
 
     private void DrawUI()
     {
@@ -356,16 +300,16 @@ public class CordiPlugin : IDalamudPlugin
     [HelpMessage("Dumps all player characters in ObjectTable for debugging")]
     public unsafe void DebugCommand(string command, string args)
     {
-        Service.Log.Info("--- Player Characters in ObjectTable ---");
+        LogService.Info("Debug", "--- Player Characters in ObjectTable ---");
         foreach (var obj in Service.ObjectTable)
         {
             if (obj is not IPlayerCharacter player) continue;
             var character = (FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)player.Address;
             var renderFlags = character != null ? character->GameObject.RenderFlags : 0;
             var rawTargetId = character != null ? (ulong)character->TargetId : 0UL;
-            Service.Log.Info($"Player: {player.Name}@{player.HomeWorld.Value.Name}, GameObjectId: {player.GameObjectId:X}, TargetObjectId: {player.TargetObjectId:X}, RawTargetId: {rawTargetId:X}, ContentId: {(character != null ? character->ContentId : 0):X}, RenderFlags: {renderFlags}");
+            LogService.Info("Debug", $"Player: {player.Name}@{player.HomeWorld.Value.Name}, GameObjectId: {player.GameObjectId:X}, TargetObjectId: {player.TargetObjectId:X}, RawTargetId: {rawTargetId:X}, ContentId: {(character != null ? character->ContentId : 0):X}, RenderFlags: {renderFlags}");
         }
-        Service.Log.Info("---------------------------------------");
+        LogService.Info("Debug", "---------------------------------------");
         Visibility.DumpDebugInfo();
     }
 
@@ -374,90 +318,32 @@ public class CordiPlugin : IDalamudPlugin
 
     public void UpdateCommandVisibility()
     {
-        const string ElCmd = "/cordiel";
-        bool elEnabled = Config.EmoteLog.WindowEnabled;
-        bool elRegistered = CommandManager.Commands.ContainsKey(ElCmd);
+        ToggleCommand("/cordiel", Config.EmoteLog.WindowEnabled, "Toggles the Emote Log Window", () => EmoteLogWindow.Toggle());
+        ToggleCommand("/cordichat", Config.Chatbox.Enabled, "Toggles the Chatbox Window", () => ChatboxWindow.Toggle());
+        ToggleCommand("/cordipeeper", Config.Peeper.WindowEnabled, "Toggles the Cordi Peeper Window", () => PeeperWindow.Toggle());
 
-        if (elEnabled && !elRegistered)
-        {
-            CommandManager.AddHandler(ElCmd, new CommandInfo((cmd, args) =>
-            {
-                EmoteLogWindow.IsOpen = !EmoteLogWindow.IsOpen;
-            })
-            {
-                HelpMessage = "Toggles the Emote Log Window"
-            });
-        }
-        else if (!elEnabled && elRegistered)
-        {
-            CommandManager.RemoveHandler(ElCmd);
-        }
-
-        const string ChatboxCmd = "/cordichat";
-        bool chatboxEnabled = Config.Chatbox.Enabled;
-        bool chatboxRegistered = CommandManager.Commands.ContainsKey(ChatboxCmd);
-
-        if (chatboxEnabled && !chatboxRegistered)
-        {
-            CommandManager.AddHandler(ChatboxCmd, new CommandInfo((cmd, args) =>
-            {
-                ChatboxWindow.IsOpen = !ChatboxWindow.IsOpen;
-            })
-            {
-                HelpMessage = "Toggles the Chatbox Window"
-            });
-        }
-        else if (!chatboxEnabled && chatboxRegistered)
-        {
-            CommandManager.RemoveHandler(ChatboxCmd);
-        }
-
-        const string PeepCmd = "/cordipeeper";
-        bool peepEnabled = Config.Peeper.WindowEnabled;
-        bool peepRegistered = CommandManager.Commands.ContainsKey(PeepCmd);
-
-        if (peepEnabled && !peepRegistered)
-        {
-            CommandManager.AddHandler(PeepCmd, new CommandInfo((cmd, args) =>
-            {
-                PeeperWindow.IsOpen = !PeeperWindow.IsOpen;
-            })
-            {
-                HelpMessage = "Toggles the Cordi Peeper Window"
-            });
-        }
-        else if (!peepEnabled && peepRegistered)
-        {
-            CommandManager.RemoveHandler(PeepCmd);
-        }
-
-        const string ComboCmd = "/cordicombo";
-        bool comboEnabled = Config.CombinedWindow.Enabled;
-        bool comboRegistered = CommandManager.Commands.ContainsKey(ComboCmd);
-
-        if (comboEnabled && !comboRegistered)
-        {
-            CommandManager.AddHandler(ComboCmd, new CommandInfo((cmd, args) =>
-            {
-                CombinedWindow.IsOpen = !CombinedWindow.IsOpen;
-            })
-            {
-                HelpMessage = "Toggles the Combined Emote Log & Peeper Window"
-            });
-        }
-        else if (!comboEnabled && comboRegistered)
-        {
-            CommandManager.RemoveHandler(ComboCmd);
+        if (!ToggleCommand("/cordicombo", Config.CombinedWindow.Enabled, "Toggles the Combined Emote Log & Peeper Window", () => CombinedWindow.Toggle()))
             CombinedWindow.IsOpen = false;
-        }
+    }
+
+    private bool ToggleCommand(string command, bool enabled, string help, Action toggle)
+    {
+        var registered = CommandManager.Commands.ContainsKey(command);
+
+        if (enabled && !registered)
+            CommandManager.AddHandler(command, new CommandInfo((_, _) => toggle()) { HelpMessage = help });
+        else if (!enabled && registered)
+            CommandManager.RemoveHandler(command);
+
+        return enabled;
     }
 
     public void OnFrameworkUpdate(IFramework framework)
     {
-        cachedLocalPlayer = Service.ObjectTable.LocalPlayer;
         Visibility?.OnFrameworkUpdate();
         Chatbox?.OnFrameworkUpdate();
         EmoteTitles?.OnFrameworkUpdate();
+        Config.FlushPendingSave(DateTime.UtcNow);
 
         bool ctrl = Service.KeyState[0x11];
         bool shift = Service.KeyState[0x10];
@@ -482,16 +368,14 @@ public class CordiPlugin : IDalamudPlugin
         if (Config.Chatbox.Enabled && Config.Chatbox.OpenOnLogin) ChatboxWindow.IsOpen = true;
     }
 
-    private async void OnLoginEvent()
+    private void OnLoginEvent()
     {
         LogService.Info("Plugin", "Player logged in");
         ApplyOpenOnLogin();
-        cachedLocalPlayer = await Service.Framework.RunOnFrameworkThread(() => Service.ObjectTable.LocalPlayer);
     }
-    private async void OnLogoutEvent(int type, int code)
+    private void OnLogoutEvent(int type, int code)
     {
         LogService.Info("Plugin", "Player logged out");
-        cachedLocalPlayer = null;
         EmoteTitles?.OnLogout();
     }
 
@@ -531,8 +415,7 @@ public class CordiPlugin : IDalamudPlugin
 
         if (msg.ChatType == XivChatType.RetainerSale) return;
 
-        _router.RouteAsync(msg, Discord);
-
+        LogService.FireAndForget(_router.RouteAsync(msg, Discord), "ChatRouter", $"Failed to relay a {msg.ChatType} message to Discord");
     }
 
     #region IDisposable Support
@@ -549,8 +432,6 @@ public class CordiPlugin : IDalamudPlugin
         Service.Chat.ChatMessage -= ChatOnSuppressibleMessage;
         Service.ClientState.Login -= OnLoginEvent;
         Service.ClientState.Logout -= OnLogoutEvent;
-
-        this.Discord?.Stop();
 
         _provider?.DisposeAsync().AsTask().GetAwaiter().GetResult();
 

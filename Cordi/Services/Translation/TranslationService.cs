@@ -18,6 +18,8 @@ public sealed class TranslationService : IDisposable
     private const string CacheProvider = "Cache";
     private const string PhraseProvider = "Phrases";
     private const int MaxInFlight = 32;
+    private const int MaxParallelRequests = 3;
+    private const int RequestTimeoutSeconds = 20;
     private const int ContextLines = 8;
     private const int MachineSpacingMs = 200;
     private const int MaxQueueWaitMs = 15000;
@@ -35,6 +37,8 @@ public sealed class TranslationService : IDisposable
     private readonly SemaphoreSlim _slots;
 
     private readonly Dictionary<string, List<ChatboxMessage>> _inFlight = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _forcedKeys = new(StringComparer.Ordinal);
+    private readonly HashSet<ChatboxMessage> _forcedWaiters = new();
     private readonly object _inFlightGate = new();
 
     private readonly Queue<string> _context = new();
@@ -58,11 +62,11 @@ public sealed class TranslationService : IDisposable
         _config = config;
         _log = log;
 
-        _http = CreateClient(config().RequestTimeoutSeconds);
+        _http = CreateClient(RequestTimeoutSeconds);
         _cache = new TranslationCache(configDirectory, () => config().CacheSize, log);
         _cache.Load();
 
-        _slots = new SemaphoreSlim(Math.Clamp(config().MaxParallelRequests, 1, 8));
+        _slots = new SemaphoreSlim(MaxParallelRequests);
 
         _machine = new MachineTranslationProvider(_http, log);
         _deepl = new DeepLTranslationProvider(_http, () => config().DeepLApiKey, () => config().DeepLPro);
@@ -182,14 +186,16 @@ public sealed class TranslationService : IDisposable
             if (_inFlight.TryGetValue(key, out var waiters))
             {
                 waiters.Add(message);
+                if (forced) _forcedWaiters.Add(message);
                 message.TranslationState = TranslationState.Pending;
                 return;
             }
 
-            if (_inFlight.Count >= MaxInFlight) return;
+            if (!forced && _inFlight.Count >= MaxInFlight) return;
             if (!forced && Config.SkipMacroSpam && !message.IsSelf && _macroGuard.IsSpam(message.AuthorKey)) return;
 
             _inFlight[key] = [message];
+            if (forced) _forcedKeys.Add(key);
         }
 
         message.TranslationState = TranslationState.Pending;
@@ -214,7 +220,6 @@ public sealed class TranslationService : IDisposable
             case PhraseOutcome.Swallow:
                 if (forced) return true;
 
-                Stats.Skipped++;
                 return false;
 
             case PhraseOutcome.Identified:
@@ -224,14 +229,12 @@ public sealed class TranslationService : IDisposable
 
                 if (phrase.Translation != null && (forced || !skip))
                 {
-                    Stats.PhraseHits++;
                     Apply(message, phrase.Translation, phrase.Iso, PhraseProvider);
                     return false;
                 }
 
                 if (!forced && skip)
                 {
-                    Stats.Skipped++;
                     return false;
                 }
 
@@ -301,7 +304,7 @@ public sealed class TranslationService : IDisposable
 
                 if (source.Skip)
                 {
-                    Stats.Skipped++;
+                    state = TranslationState.None;
                 }
                 else if (!await ReserveRequestAsync(forced, _cancellation.Token).ConfigureAwait(false))
                 {
@@ -314,6 +317,7 @@ public sealed class TranslationService : IDisposable
                         Text = text,
                         TargetIso = target,
                         SourceIso = source.Iso,
+                        SourceChosen = sourceIso != null,
                         Context = context,
                     };
 
@@ -337,10 +341,6 @@ public sealed class TranslationService : IDisposable
 
                             if (Config.CacheEnabled) _cache.Store(key, result.Text, detected);
                             Stats.Translated++;
-                        }
-                        else
-                        {
-                            Stats.Skipped++;
                         }
                     }
                 }
@@ -369,11 +369,19 @@ public sealed class TranslationService : IDisposable
     private void Complete(string key, TranslationState state, string translated, string? detected, string provider)
     {
         List<ChatboxMessage> waiters;
+        var retry = new List<ChatboxMessage>();
 
         lock (_inFlightGate)
         {
             if (!_inFlight.Remove(key, out var pending)) return;
             waiters = pending;
+
+            var runWasForced = _forcedKeys.Remove(key);
+            foreach (var message in waiters)
+            {
+                if (_forcedWaiters.Remove(message) && !runWasForced && state != TranslationState.Translated)
+                    retry.Add(message);
+            }
         }
 
         foreach (var message in waiters)
@@ -385,8 +393,12 @@ public sealed class TranslationService : IDisposable
             }
 
             message.TranslationState = state;
+            if (retry.Contains(message)) continue;
             if (state == TranslationState.Failed) Translated?.Invoke(message);
         }
+
+        foreach (var message in retry)
+            Begin(message, true);
     }
 
     private async Task<(string? Iso, bool Skip)> ResolveSourceAsync(string text, XivChatType channel)
@@ -461,7 +473,7 @@ public sealed class TranslationService : IDisposable
         _ => TimeSpan.FromMilliseconds(MachineSpacingMs),
     };
 
-    private async Task<bool> ReserveRequestAsync(bool priority, CancellationToken token)
+    internal async Task<bool> ReserveRequestAsync(bool priority, CancellationToken token)
     {
         TimeSpan wait;
 
@@ -484,7 +496,7 @@ public sealed class TranslationService : IDisposable
         return true;
     }
 
-    private void EnterCooldown(string provider)
+    internal void EnterCooldown(string provider)
     {
         TimeSpan wait;
 
@@ -503,7 +515,6 @@ public sealed class TranslationService : IDisposable
             wait = TimeSpan.FromSeconds(seconds);
 
             _cooldownUntil = now + wait;
-            _nextRequestAt = _cooldownUntil;
         }
 
         _log.Warning(
@@ -659,11 +670,9 @@ public sealed class TranslationService : IDisposable
         _disposed = true;
 
         _cancellation.Cancel();
-        _cache.Save();
+        _cache.Close();
         _lingua.Dispose();
         _machine.Dispose();
-        _cancellation.Dispose();
-        _slots.Dispose();
         _http.Dispose();
     }
 }
@@ -673,15 +682,4 @@ public sealed class TranslationStats
     public int Translated;
     public int Failed;
     public int CacheHits;
-    public int PhraseHits;
-    public int Skipped;
-
-    public void Reset()
-    {
-        Translated = 0;
-        Failed = 0;
-        CacheHits = 0;
-        PhraseHits = 0;
-        Skipped = 0;
-    }
 }

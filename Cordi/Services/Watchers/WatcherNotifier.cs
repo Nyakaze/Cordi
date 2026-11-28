@@ -25,9 +25,10 @@ public sealed class WatcherNotifier<TState> where TState : class, IWatcherAlert
     private readonly string _reaction;
     private readonly Func<string> _channelId;
     private readonly Func<TState, string?, DiscordEmbed> _embed;
-    private readonly DiscordHandler _discord;
+    private readonly Cordi.Services.Discord.Send.DiscordSender _discord;
     private readonly LodestoneService _lodestone;
     private readonly Cache<ulong, TState> _messages;
+    private readonly System.Threading.SemaphoreSlim _publishGate = new(1, 1);
 
     public WatcherNotifier(
         string cacheName,
@@ -35,7 +36,7 @@ public sealed class WatcherNotifier<TState> where TState : class, IWatcherAlert
         Func<string> channelId,
         Func<TState, string?, DiscordEmbed> embed,
         ICacheRegistry caches,
-        DiscordHandler discord,
+        Cordi.Services.Discord.Send.DiscordSender discord,
         LodestoneService lodestone)
     {
         _reaction = reaction;
@@ -55,6 +56,19 @@ public sealed class WatcherNotifier<TState> where TState : class, IWatcherAlert
     {
         if (!ulong.TryParse(_channelId(), out var channelId)) return;
 
+        await _publishGate.WaitAsync();
+        try
+        {
+            await PublishLockedAsync(state, channelId);
+        }
+        finally
+        {
+            _publishGate.Release();
+        }
+    }
+
+    private async Task PublishLockedAsync(TState state, ulong channelId)
+    {
         await _lodestone.EnsureAvatarAsync(state.Player);
 
         var embed = _embed(state, await _lodestone.ResolveLodestoneIdAsync(state.Player));

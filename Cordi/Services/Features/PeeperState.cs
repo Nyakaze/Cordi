@@ -43,5 +43,6 @@ public sealed class PeeperState : IWatcherAlert
     internal long SeenTick;
     internal IGameObject? Resolved;
 
-    public IGameObject? Live => Resolved is { } obj && obj.IsValid() ? obj : null;
+    public IGameObject? Live =>
+        Resolved != null && Service.ObjectTable.SearchById(GameObjectId) is { } obj && obj.IsValid() ? obj : null;
 }

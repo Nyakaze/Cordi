@@ -228,6 +228,29 @@ public sealed class ChatboxDatabase : IDisposable
         }
     }
 
+    public T ReadDetached<T>(Func<SqliteConnection, T> reader, T fallback, string context)
+    {
+        if (_disposed) return fallback;
+
+        try
+        {
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = FilePath,
+                Mode = SqliteOpenMode.ReadOnly,
+                Cache = SqliteCacheMode.Private,
+                Pooling = false,
+            }.ToString());
+            connection.Open();
+            return reader(connection);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Chatbox", $"Database read failed: {context}", ex);
+            return fallback;
+        }
+    }
+
     public long FileSizeBytes()
     {
         try

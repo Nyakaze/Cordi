@@ -3,10 +3,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cordi.Core;
 using Cordi.Core.Caching;
-using Cordi.Helpers;
+using System.Net;
 using Crovus.Client;
 using Crovus.Factory;
 using Crovus.Models;
+using Crovus.Rest;
 
 namespace Cordi.Services.Discord.Webhooks;
 
@@ -39,16 +40,14 @@ public sealed class DiscordWebhookService
     {
         try
         {
-            return await RetryHelper.WithRetryAsync(async () =>
+            return await WithWebhookAsync<DiscordMessage>(channelId, target =>
             {
-                if (await ResolveAsync(channelId, cancellationToken) is not { } target) return null;
-
                 var factory = WebhookMessageFactory.Create();
                 configure(factory);
 
-                return await target.Context.Services.Webhooks.SendAsync(
+                return target.Context.Services.Webhooks.SendAsync(
                     target.Webhook, factory.Build(), target.ThreadId, wait: true, cancellationToken);
-            });
+            }, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -62,13 +61,12 @@ public sealed class DiscordWebhookService
     {
         try
         {
-            await RetryHelper.WithRetryAsync(async () =>
+            await WithWebhookAsync<object>(channelId, async target =>
             {
-                if (await ResolveAsync(channelId, cancellationToken) is not { } target) return;
-
                 await target.Context.Services.Webhooks.EditMessageAsync(
                     target.Webhook, messageId, configure, target.ThreadId, cancellationToken);
-            });
+                return null;
+            }, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -81,13 +79,12 @@ public sealed class DiscordWebhookService
     {
         try
         {
-            await RetryHelper.WithRetryAsync(async () =>
+            await WithWebhookAsync<object>(channelId, async target =>
             {
-                if (await ResolveAsync(channelId, cancellationToken) is not { } target) return;
-
                 await target.Context.Services.Webhooks.DeleteMessageAsync(
                     target.Webhook, messageId, target.ThreadId, cancellationToken);
-            });
+                return null;
+            }, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -96,6 +93,24 @@ public sealed class DiscordWebhookService
     }
 
     public void ClearCache() => _webhookCache.Clear();
+
+    private async Task<T?> WithWebhookAsync<T>(ulong channelId, Func<WebhookTarget, Task<T?>> action,
+        CancellationToken cancellationToken) where T : class
+    {
+        if (await ResolveAsync(channelId, cancellationToken) is not { } target) return null;
+
+        try
+        {
+            return await action(target);
+        }
+        catch (DiscordRestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
+        {
+            Log.Warning(LogSource, $"Webhook for channel {channelId} is gone, fetching it again");
+            _webhookCache.Remove(target.Webhook.ChannelId.Value);
+
+            return await ResolveAsync(channelId, cancellationToken) is { } fresh ? await action(fresh) : null;
+        }
+    }
 
     private async Task<WebhookTarget?> ResolveAsync(ulong channelId, CancellationToken cancellationToken)
     {

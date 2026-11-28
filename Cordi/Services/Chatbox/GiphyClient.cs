@@ -98,6 +98,7 @@ public sealed class GiphyClient : IDisposable
             return cached;
 
         var results = new GiphyResults(query);
+        if (_results.Count >= 200) _results.Clear();
         _results[query] = results;
         LoadMore(results);
         return results;

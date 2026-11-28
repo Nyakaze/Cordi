@@ -15,7 +15,6 @@ namespace Cordi.Services.Features
     {
         private readonly Configuration.Configuration _config;
 
-        private DateTime _lastSyncTime = DateTime.MinValue;
 
         public ExtraChatService(Configuration.Configuration config)
         {
@@ -40,7 +39,21 @@ namespace Cordi.Services.Features
         public static bool IsLoaded() =>
             CordiPlugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "ExtraChat" && p.IsLoaded);
 
+        private bool _installed;
+        private long _installedCheckedAt;
+        private bool _installedKnown;
+
         public bool IsExtraChatInstalled()
+        {
+            var now = Environment.TickCount64;
+            if (_installedKnown && now - _installedCheckedAt < 5000) return _installed;
+
+            _installedCheckedAt = now;
+            _installedKnown = true;
+            return _installed = CheckExtraChatInstalled();
+        }
+
+        private bool CheckExtraChatInstalled()
         {
 #if DEBUG
             var isLoaded = true;
@@ -165,7 +178,6 @@ namespace Cordi.Services.Features
                 _config.Save();
             }
 
-            _lastSyncTime = DateTime.Now;
             return changes;
         }
     }

@@ -136,7 +136,7 @@ public sealed class ChatboxGifPicker
         if (!_theme.PickerResizeGrip("##chatbox-gif-resize", side, ref _size)) return;
 
         Config.GifPickerSize = _size;
-        _plugin.Config.Save();
+        _plugin.Config.RequestSave();
     }
 
     private void UpdateSearch()

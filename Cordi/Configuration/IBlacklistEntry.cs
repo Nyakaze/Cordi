@@ -12,6 +12,10 @@ public interface IBlacklistEntry
 
 public static class BlacklistEntries
 {
+    public static T? Find<T>(List<T> list, string name, string world) where T : class, IBlacklistEntry =>
+        list.Find(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)
+                           && (string.IsNullOrEmpty(entry.World) || string.Equals(entry.World, world, StringComparison.OrdinalIgnoreCase)));
+
     public static bool TryAdd<T>(List<T> list, string name, string world, Func<string, string, T> create)
         where T : IBlacklistEntry
     {

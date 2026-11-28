@@ -34,6 +34,7 @@ public sealed class ChatboxEmojiPicker
     private readonly UiTheme _theme;
 
     private readonly List<EmojiCatalogEntry> _matches = new();
+    private string? _matchedQuery;
     private readonly List<ChatboxSeenEmote> _ownEmotes = new();
     private readonly List<ChatboxSeenEmote> _otherEmotes = new();
     private readonly List<(string Key, string Label)> _chips = new();
@@ -168,7 +169,7 @@ public sealed class ChatboxEmojiPicker
         if (!_theme.PickerResizeGrip("##chatbox-emoji-resize", side, ref _size)) return;
 
         Config.EmojiPickerSize = _size;
-        _plugin.Config.Save();
+        _plugin.Config.RequestSave();
     }
 
     private void DrawFilterChips(float width)
@@ -332,7 +333,11 @@ public sealed class ChatboxEmojiPicker
         if (Config.ShowOthersEmotes)
             any |= DrawSeenSearchResults(insert, query, _otherEmotes, "Others Emojis");
 
-        EmojiCatalog.Search(query, _matches, SearchLimit);
+        if (!string.Equals(_matchedQuery, query, StringComparison.Ordinal))
+        {
+            EmojiCatalog.Search(query, _matches, SearchLimit);
+            _matchedQuery = query;
+        }
 
         if (_matches.Count > 0)
         {
@@ -368,6 +373,28 @@ public sealed class ChatboxEmojiPicker
         return shown > 0;
     }
 
+    private readonly Dictionary<string, (string Url, string Name)> _resolved = new(StringComparer.Ordinal);
+    private string _resolvedBase = string.Empty;
+
+    private (string Url, string Name) Resolve(string token)
+    {
+        if (!string.Equals(_resolvedBase, Config.TwemojiBaseUrl, StringComparison.Ordinal) || _resolved.Count > 4096)
+        {
+            _resolved.Clear();
+            _resolvedBase = Config.TwemojiBaseUrl;
+        }
+
+        if (_resolved.TryGetValue(token, out var cached)) return cached;
+
+        var custom = CustomToken.Match(token);
+        var resolved = custom.Success
+            ? (EmojiTranslator.EmoteUrl(ulong.Parse(custom.Groups["id"].Value), custom.Groups["a"].Value.Length > 0),
+                custom.Groups["name"].Value)
+            : (EmojiCatalog.ImageUrl(Config.TwemojiBaseUrl, token), EmojiCatalog.Find(token)?.Name ?? token);
+
+        return _resolved[token] = resolved;
+    }
+
     private void DrawTokenCell(Action<string, string?> insert, string token, string? name = null)
     {
         if (_column > 0) ImGui.SameLine(0f, _cellSpacing);
@@ -383,15 +410,8 @@ public sealed class ChatboxEmojiPicker
             return;
         }
 
-        var custom = CustomToken.Match(token);
-        var animated = custom.Success && custom.Groups["a"].Value.Length > 0;
-        var id = custom.Success ? ulong.Parse(custom.Groups["id"].Value) : 0ul;
-
-        var url = custom.Success
-            ? EmojiTranslator.EmoteUrl(id, animated)
-            : EmojiCatalog.ImageUrl(Config.TwemojiBaseUrl, token);
-
-        name ??= custom.Success ? custom.Groups["name"].Value : EmojiCatalog.Find(token)?.Name ?? token;
+        var (url, tokenName) = Resolve(token);
+        name ??= tokenName;
 
         var favorite = Config.FavoriteEmojis.Contains(token);
         var clicked = Cell(url, name, favorite, out var rightClicked);

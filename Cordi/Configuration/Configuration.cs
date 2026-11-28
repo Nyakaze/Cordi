@@ -48,6 +48,48 @@ public class Configuration : IPluginConfiguration
 
     [JsonIgnore] public Dictionary<XivChatType, string> MappingCache { get; private set; } = new();
 
+    public static Configuration Load(IDalamudPluginInterface pluginInterface, Cordi.Services.CordiLogService log)
+    {
+        var legacyFile = pluginInterface.ConfigFile;
+        var directory = pluginInterface.ConfigDirectory;
+        var configFile = Path.Combine(directory.FullName, "Config.json");
+
+        if (!directory.Exists) directory.Create();
+
+        if (legacyFile.Exists && !File.Exists(configFile))
+        {
+            try
+            {
+                legacyFile.MoveTo(configFile);
+                log.Info("Config", $"Migrated config from {legacyFile.FullName} to {configFile}");
+            }
+            catch (Exception ex)
+            {
+                log.Error("Config", "Failed to migrate config file.", ex);
+            }
+        }
+
+        Configuration? config = null;
+
+        if (File.Exists(configFile))
+        {
+            try
+            {
+                config = JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(configFile));
+            }
+            catch (Exception ex)
+            {
+                var backup = $"{configFile}.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}";
+                File.Copy(configFile, backup, overwrite: true);
+                log.Error("Config", $"Config.json could not be read and was kept as {Path.GetFileName(backup)}. Starting with defaults.", ex);
+            }
+        }
+
+        config ??= new Configuration();
+        config.Initialize(pluginInterface);
+        return config;
+    }
+
     public void Initialize(IDalamudPluginInterface pluginInterface)
     {
         this.pluginInterface = pluginInterface;
@@ -373,26 +415,57 @@ public class Configuration : IPluginConfiguration
 
     public void BuildCache()
     {
-        MappingCache.Clear();
+        var cache = new Dictionary<XivChatType, string>();
         foreach (var mapping in Chat.Mappings)
-        {
-            if (!MappingCache.ContainsKey(mapping.GameChatType))
-            {
-                MappingCache[mapping.GameChatType] = mapping.DiscordChannelId;
-            }
-        }
+            cache.TryAdd(mapping.GameChatType, mapping.DiscordChannelId!);
+
+        MappingCache = cache;
     }
 
     public event Action? Saved;
 
+    public void RequestSave() => RequestSave(DateTime.UtcNow);
+
+    private static readonly TimeSpan SaveSettleTime = TimeSpan.FromMilliseconds(750);
+    private static readonly TimeSpan SaveMaxDelay = TimeSpan.FromSeconds(5);
+    [JsonIgnore] private DateTime _saveRequestedSince;
+    [JsonIgnore] private DateTime _saveRequestedLast;
+
+    public void RequestSave(DateTime now)
+    {
+        if (_saveRequestedSince == default) _saveRequestedSince = now;
+        _saveRequestedLast = now;
+    }
+
+    public void FlushPendingSave(DateTime now)
+    {
+        if (_saveRequestedSince == default) return;
+        if (now - _saveRequestedLast < SaveSettleTime && now - _saveRequestedSince < SaveMaxDelay) return;
+
+        Save();
+    }
+
     public void Save()
     {
+        _saveRequestedSince = default;
+
         lock (SaveGate)
         {
             BuildCache();
 
             string json;
-            lock (Stats) json = JsonConvert.SerializeObject(this, Formatting.Indented);
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    lock (Stats) json = JsonConvert.SerializeObject(this, Formatting.Indented);
+                    break;
+                }
+                catch (InvalidOperationException) when (attempt < SaveRetryAttempts)
+                {
+                    Thread.Sleep(SaveRetryDelayMs);
+                }
+            }
             var path = ConfigFilePath;
             var tempPath = path + ".tmp";
 

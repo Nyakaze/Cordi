@@ -19,6 +19,7 @@ public partial class ChatboxTab : ConfigTabBase
     private ChipSelector Chips => chipRenderer ??= new ChipSelector(theme);
 
     private bool pendingScrollTop;
+    private string? _editingSecretRow;
 
     public ChatboxTab(CordiPlugin plugin, UiTheme theme) : base(plugin, theme)
     {
@@ -27,6 +28,47 @@ public partial class ChatboxTab : ConfigTabBase
     public override string Label => "Chatbox";
 
     private ChatboxConfig Cfg => plugin.Config.Chatbox;
+
+    private readonly Dictionary<string, (int Count, long At)> storedCounts = new(StringComparer.Ordinal);
+
+    private int StoredCount(string channelId)
+    {
+        var now = Environment.TickCount64;
+        if (storedCounts.TryGetValue(channelId, out var cached) && now - cached.At < 3000) return cached.Count;
+
+        var count = plugin.Chatbox.Store.CountFor(channelId);
+        storedCounts[channelId] = (count, now);
+        return count;
+    }
+
+    private const string ConfirmPopupId = "##chatbox-confirm";
+    private string confirmTitle = string.Empty;
+    private string confirmMessage = string.Empty;
+    private Action? confirmAction;
+    private bool confirmOpen;
+
+    private void Confirm(string title, string message, Action action)
+    {
+        confirmTitle = title;
+        confirmMessage = message;
+        confirmAction = action;
+        confirmOpen = true;
+    }
+
+    private void DrawConfirm()
+    {
+        if (confirmOpen)
+        {
+            confirmOpen = false;
+            theme.OpenConfirmDialog(ConfirmPopupId);
+        }
+
+        if (theme.ConfirmDialog(ConfirmPopupId, confirmTitle, confirmMessage, "Delete", "Cancel",
+                accent: UiTheme.TileRed) != UiConfirmResult.Confirmed) return;
+
+        confirmAction?.Invoke();
+        confirmAction = null;
+    }
 
     private void ConsumeScroll()
     {
@@ -115,7 +157,8 @@ public partial class ChatboxTab : ConfigTabBase
         Action<string> set,
         int maxLength = 128,
         string hint = "",
-        float controlWidth = 280f)
+        float controlWidth = 280f,
+        bool secret = false)
     {
         string current = get();
 
@@ -130,11 +173,18 @@ public partial class ChatboxTab : ConfigTabBase
             {
                 string value = current;
 
+                var flags = secret && _editingSecretRow != id ? ImGuiInputTextFlags.Password : ImGuiInputTextFlags.None;
+
                 theme.PushInputScope();
-                if (theme.TextInput($"##{id}-input", pos, width, ref value, maxLength, hint))
+                if (theme.TextInput($"##{id}-input", pos, width, ref value, maxLength, hint, flags))
                 {
                     set(value);
                     Save();
+                }
+                if (secret)
+                {
+                    if (ImGui.IsItemActive()) _editingSecretRow = id;
+                    else if (_editingSecretRow == id) _editingSecretRow = null;
                 }
                 theme.PopInputScope();
             },

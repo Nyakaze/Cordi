@@ -144,7 +144,7 @@ public sealed partial class ChatboxService
         }
         catch (Exception ex)
         {
-            Log.Debug("Chatbox", $"Failed to encode SeString: {ex.Message}");
+            CordiPlugin.Plugin.LogService.Debug("Chatbox", $"Failed to encode SeString: {ex.Message}");
             return null;
         }
     }
@@ -383,7 +383,6 @@ public sealed partial class ChatboxService
 
         Translator.Consider(entry);
 
-        MessageAdded?.Invoke(entry);
 
         if (announceConversation && IsConversationId(target.Id)) NotifyConversation(target, entry, isActive);
 
@@ -506,7 +505,7 @@ public sealed partial class ChatboxService
 
         var prefix = builder.ToString().Trim();
 
-        if (!tagged) prefix = StripTrailingName(prefix, CordiPlugin.Plugin.cachedLocalPlayer?.Name.TextValue);
+        if (!tagged) prefix = StripTrailingName(prefix, CordiPlugin.Plugin.LocalPlayer.Current?.Name);
 
         return (IsRolePlate(prefix) ? prefix : string.Empty, color);
     }
@@ -530,9 +529,9 @@ public sealed partial class ChatboxService
         }
 
         var fallback = message.Sender?.TextValue ?? string.Empty;
-        var localName = CordiPlugin.Plugin.cachedLocalPlayer?.Name.TextValue;
+        var localName = CordiPlugin.Plugin.LocalPlayer.Current?.Name;
         if (!string.IsNullOrEmpty(localName) && fallback.EndsWith(localName, StringComparison.Ordinal))
-            return (localName, CordiPlugin.Plugin.cachedLocalPlayer!.HomeWorld.Value.Name.ExtractText());
+            return (localName, CordiPlugin.Plugin.LocalPlayer.Current!.World);
 
         var name = StripSenderMarkers(fallback);
 
@@ -551,9 +550,9 @@ public sealed partial class ChatboxService
         if (string.IsNullOrEmpty(name) || string.Equals(name, ChatboxMessage.SystemSender, StringComparison.Ordinal))
             return string.Empty;
 
-        var local = CordiPlugin.Plugin.cachedLocalPlayer;
-        if (local != null && string.Equals(local.Name.TextValue, name, StringComparison.Ordinal))
-            return local.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty;
+        var local = CordiPlugin.Plugin.LocalPlayer.Current;
+        if (local != null && string.Equals(local.Name, name, StringComparison.Ordinal))
+            return local.World;
 
         foreach (var obj in Service.ObjectTable)
         {
@@ -584,7 +583,7 @@ public sealed partial class ChatboxService
             }
             catch (Exception ex)
             {
-                Log.Debug("Chatbox", $"Avatar lookup failed for {entry.AuthorKey}: {ex.Message}");
+                _log.Debug("Chatbox", $"Avatar lookup failed for {entry.AuthorKey}: {ex.Message}");
             }
         });
     }

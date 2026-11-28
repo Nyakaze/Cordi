@@ -1,9 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using Dalamud.Interface.Utility;
-using Dalamud.Bindings.ImGui;
 using Cordi.Core;
+using Cordi.UI.Components;
 using Cordi.UI.Themes;
 using Cordi.Configuration;
 
@@ -12,9 +11,19 @@ namespace Cordi.UI.Tabs;
 public partial class ChatsTab : ConfigTabBase
 {
     private bool extraChatExpanded = false;
-    private bool existingAvatarsExpanded = false;
     private (string Key, ExtraChatConnection Value)? extraChatAddState = null;
     private readonly Services.Features.ExtraChatService extraChatService;
+
+    private sealed class AvatarEntry
+    {
+        public string Character = string.Empty;
+        public string Url = string.Empty;
+    }
+
+    private ListPanel? avatarList;
+    private readonly List<AvatarEntry> avatarEntries = new();
+    private Dictionary<string, string> avatarSnapshot = new(StringComparer.OrdinalIgnoreCase);
+    private long avatarsCheckedAt;
 
     public override string Label => "Chats";
 
@@ -28,7 +37,7 @@ public partial class ChatsTab : ConfigTabBase
         var tabs = new List<(string Label, Action Draw)>
         {
             ("Channel Mappings", () => DrawChatMappingsPage(plugin.Channels.TextChannels, plugin.Channels.ForumChannels)),
-            ("Custom Avatars", () => DrawExistingAvatarsCard(ref existingAvatarsExpanded))
+            ("Custom Avatars", DrawCustomAvatars)
         };
 
         tabs.Add(("Advertisement Filter", () => DrawAdvertisementFilterPage(plugin.Config.AdvertisementFilter)));
@@ -36,34 +45,80 @@ public partial class ChatsTab : ConfigTabBase
         return tabs;
     }
 
-    private void DrawExistingAvatarsCard(ref bool enabled)
-    {
-        var stored = plugin.Characters.CustomAvatars()
-            .ToDictionary(r => r.FullName, r => r.CustomAvatarUrl!, StringComparer.OrdinalIgnoreCase);
-        var avatars = new Dictionary<string, string>(stored, StringComparer.OrdinalIgnoreCase);
-        var headers = new[] { "Character", "URL", "Action" };
-
-        Action setupCols = () =>
+    private static readonly ListColumn<AvatarEntry>[] AvatarColumns =
+    [
+        new()
         {
-            ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthFixed, 150f * ImGuiHelpers.GlobalScale);
-            ImGui.TableSetupColumn("URL", ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableSetupColumn("Action", ImGuiTableColumnFlags.WidthFixed, 80f * ImGuiHelpers.GlobalScale);
-        };
+            Id = "character",
+            Header = "Character",
+            Hint = "Name@World",
+            Weight = 0.4f,
+            MaxLength = 64,
+            GetText = entry => entry.Character,
+            SetText = (entry, value) => entry.Character = value,
+        },
+        new()
+        {
+            Id = "url",
+            Header = "Avatar URL",
+            Hint = "https://...",
+            MaxLength = 512,
+            GetText = entry => entry.Url,
+            SetText = (entry, value) => entry.Url = value,
+        },
+    ];
 
-        theme.DrawDictionaryTable(
-            "customAvatars",
-            $"Custom Avatars: {avatars.Count}",
-            ref existingAvatarsExpanded,
-            avatars,
-            () => SaveCustomAvatars(stored, avatars),
-            headers,
-            setupColumns: setupCols,
-            allowAdd: true,
-            collapsible: false
-        );
+    private void DrawCustomAvatars()
+    {
+        RefreshAvatarEntries();
+
+        (avatarList ??= new ListPanel(theme)).Draw(
+            "custom-avatars",
+            $"Custom Avatars: {avatarSnapshot.Count}",
+            "Use your own picture for a character on Discord instead of their Lodestone portrait.",
+            avatarEntries,
+            AvatarColumns,
+            () => new AvatarEntry(),
+            ApplyAvatarEntries,
+            addLabel: "Add Avatar",
+            emptyText: "No custom avatars yet.",
+            removeTooltip: "Remove avatar");
     }
 
-    private void SaveCustomAvatars(Dictionary<string, string> before, Dictionary<string, string> after) =>
-        plugin.Characters.ApplyCustomAvatars(before, after);
+    private void RefreshAvatarEntries()
+    {
+        var now = Environment.TickCount64;
+        if (avatarsCheckedAt != 0 && now - avatarsCheckedAt < 1000) return;
+        avatarsCheckedAt = now;
 
+        var stored = plugin.Characters.CustomAvatars()
+            .ToDictionary(r => r.FullName, r => r.CustomAvatarUrl!, StringComparer.OrdinalIgnoreCase);
+        if (SameAvatars(stored, avatarSnapshot) && avatarEntries.Count >= stored.Count) return;
+
+        avatarSnapshot = stored;
+        avatarEntries.Clear();
+        foreach (var (character, url) in stored)
+            avatarEntries.Add(new AvatarEntry { Character = character, Url = url });
+    }
+
+    private void ApplyAvatarEntries()
+    {
+        var after = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in avatarEntries)
+        {
+            var character = entry.Character.Trim();
+            var url = entry.Url.Trim();
+            var at = character.IndexOf('@');
+            if (at <= 0 || at == character.Length - 1 || url.Length == 0) continue;
+            after[character] = url;
+        }
+
+        if (SameAvatars(after, avatarSnapshot)) return;
+
+        plugin.Characters.ApplyCustomAvatars(avatarSnapshot, after);
+        avatarSnapshot = after;
+    }
+
+    private static bool SameAvatars(Dictionary<string, string> a, Dictionary<string, string> b) =>
+        a.Count == b.Count && a.All(pair => b.TryGetValue(pair.Key, out var url) && url == pair.Value);
 }

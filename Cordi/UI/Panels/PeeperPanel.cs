@@ -128,8 +128,8 @@ public class PeeperPanel
 
         float rowHeight = ImGui.GetTextLineHeight() + style.FramePadding.Y * 2;
 
-        using var headerHoveredRaii = ImRaii.PushColor(ImGuiCol.HeaderHovered, new Vector4(0f, 0f, 0f, 0f));
-        using var headerActiveRaii = ImRaii.PushColor(ImGuiCol.HeaderActive, new Vector4(0f, 0f, 0f, 0f));
+        using var headerHoveredRaii = ImRaii.PushColor(ImGuiCol.HeaderHovered, UiTheme.Transparent);
+        using var headerActiveRaii = ImRaii.PushColor(ImGuiCol.HeaderActive, UiTheme.Transparent);
 
         if (ImGui.Selectable($"##{peeper.GameObjectId}_{peeper.StartTime.Ticks}", false, ImGuiSelectableFlags.None, new Vector2(0, rowHeight)))
         {
@@ -183,8 +183,8 @@ public class PeeperPanel
         {
             float targetRowHeight = ImGui.GetTextLineHeight();
 
-            using var targetHeaderHoveredRaii = ImRaii.PushColor(ImGuiCol.HeaderHovered, new Vector4(0f, 0f, 0f, 0f));
-            using var targetHeaderActiveRaii = ImRaii.PushColor(ImGuiCol.HeaderActive, new Vector4(0f, 0f, 0f, 0f));
+            using var targetHeaderHoveredRaii = ImRaii.PushColor(ImGuiCol.HeaderHovered, UiTheme.Transparent);
+            using var targetHeaderActiveRaii = ImRaii.PushColor(ImGuiCol.HeaderActive, UiTheme.Transparent);
 
             if (ImGui.Selectable($"##target_{peeper.GameObjectId}_{peeper.StartTime.Ticks}", false, ImGuiSelectableFlags.None, new Vector2(0, targetRowHeight)))
             {
@@ -309,7 +309,7 @@ public class PeeperPanel
                         var list = ImGui.GetWindowDrawList();
 
                         if (textShadow)
-                            _theme.DirectionArrow(list, center + UiTheme.TextShadowOffset, arrowSize, angle, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.8f)));
+                            _theme.DirectionArrow(list, center + UiTheme.TextShadowOffset, arrowSize, angle, ImGui.GetColorU32(UiTheme.ShadowColor));
 
                         _theme.DirectionArrow(list, center, arrowSize, angle, color);
                     },

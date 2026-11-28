@@ -102,7 +102,7 @@ public class Cache<TKey, TValue> : ICacheStats, IDisposable where TKey : notnull
 
     private void EvictLru()
     {
-        int overflow = _store.Count - Capacity;
+        int overflow = _store.Count - Capacity * 9 / 10;
         if (overflow <= 0) return;
 
         var oldest = _store

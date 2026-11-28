@@ -170,9 +170,8 @@ public sealed partial class ChatboxSurface
 
         if (embed.Title.Length > 0)
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, Config.LinkColor);
-            ImGui.TextWrapped(embed.Title);
-            ImGui.PopStyleColor();
+            using (ImRaii.PushColor(ImGuiCol.Text, Config.LinkColor))
+                ImGui.TextWrapped(embed.Title);
 
             if (ImGui.IsItemHovered())
             {

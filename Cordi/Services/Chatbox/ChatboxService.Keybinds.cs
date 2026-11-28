@@ -14,7 +14,6 @@ public sealed partial class ChatboxService
     private Hook<AddonChatLog.Delegates.OnRefresh>? _chatLogRefreshHook;
     private bool _chatLogHookAttempted;
 
-    public bool ChatLogHookActive => _chatLogRefreshHook is { IsEnabled: true };
 
     private unsafe void EnsureChatLogHook()
     {

@@ -147,7 +147,7 @@ public sealed partial class ChatboxService
         SyncFromGameChatInput();
     }
 
-    private void UpdateGameSoundMutes()
+    internal void UpdateGameSoundMutes()
     {
         var loggedIn = Service.ClientState.IsLoggedIn;
 
@@ -164,6 +164,13 @@ public sealed partial class ChatboxService
             _gameSoundMuted.Clear();
             _gameSoundOriginals.Clear();
             _gameSoundCheckedAt = 0;
+
+            foreach (var name in Config.MutedGameSounds)
+            {
+                if (!Enum.TryParse<UiConfigOption>(name, out var option)) continue;
+                _gameSoundOriginals[option] = true;
+                _gameSoundMuted.Add(option);
+            }
         }
 
         if (!loggedIn) return;
@@ -225,6 +232,7 @@ public sealed partial class ChatboxService
 
             _gameSoundOriginals[option] = true;
             Service.GameConfig.Set(option, false);
+            RememberMutedGameSounds();
             return true;
         }
         catch (Exception ex)
@@ -246,6 +254,20 @@ public sealed partial class ChatboxService
         {
             LogGameSoundFailure(option, ex);
         }
+
+        RememberMutedGameSounds();
+    }
+
+    private void RememberMutedGameSounds()
+    {
+        var names = new List<string>(_gameSoundOriginals.Count);
+        foreach (var option in _gameSoundOriginals.Keys) names.Add(option.ToString());
+        names.Sort(StringComparer.Ordinal);
+
+        if (System.Linq.Enumerable.SequenceEqual(names, Config.MutedGameSounds)) return;
+
+        Config.MutedGameSounds = names;
+        _config.Save();
     }
 
     private void RestoreGameSounds()
@@ -267,6 +289,7 @@ public sealed partial class ChatboxService
         }
 
         _gameSoundOriginals.Clear();
+        RememberMutedGameSounds();
     }
 
     private void LogGameSoundFailure(UiConfigOption option, Exception ex) =>
@@ -515,6 +538,6 @@ public sealed partial class ChatboxService
         _gameChatHidden = false;
 
         try { SetGameChatVisible(true); }
-        catch (Exception ex) { Log.Debug("Chatbox", $"Could not restore the game chat: {ex.Message}"); }
+        catch (Exception ex) { _log.Debug("Chatbox", $"Could not restore the game chat: {ex.Message}"); }
     }
 }

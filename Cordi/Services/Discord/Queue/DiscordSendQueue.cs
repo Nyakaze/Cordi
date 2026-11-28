@@ -153,21 +153,38 @@ public class DiscordSendQueue : IDisposable
                 Interlocked.Increment(ref _retried);
                 var delay = BackoffDelays[Math.Min(op.Attempts - 1, BackoffDelays.Length - 1)];
                 Log.Warning(LogSource, $"'{op.Description}' attempt {op.Attempts}/{op.MaxAttempts} failed: {ex.Message}. Retrying in {delay.TotalSeconds}s");
-
-                try { await Task.Delay(delay, ct).ConfigureAwait(false); }
-                catch (OperationCanceledException) { return; }
-
-                _queue.Enqueue(op);
-                Interlocked.Increment(ref _pending);
-                _signal.Release();
+                _ = RequeueAfterAsync(op, delay, ct);
             }
             else
             {
                 Interlocked.Increment(ref _failed);
                 Log.Error(LogSource, $"'{op.Description}' failed permanently after {op.Attempts} attempt(s)", ex);
-                try { op.OnPermanentFailure?.Invoke(ex); } catch { }
+                Abandon(op, ex);
             }
         }
+    }
+
+    private async Task RequeueAfterAsync(DiscordSendOperation op, TimeSpan delay, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(delay, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex)
+        {
+            Abandon(op, ex);
+            return;
+        }
+
+        _queue.Enqueue(op);
+        Interlocked.Increment(ref _pending);
+        try { _signal.Release(); }
+        catch (ObjectDisposedException ex) { Abandon(op, ex); }
+    }
+
+    private static void Abandon(DiscordSendOperation op, Exception reason)
+    {
+        try { op.OnPermanentFailure?.Invoke(reason); } catch { }
     }
 
     public void Dispose()
@@ -176,6 +193,10 @@ public class DiscordSendQueue : IDisposable
         _disposed = true;
         try { _cts.Cancel(); } catch { }
         try { _worker?.Wait(TimeSpan.FromSeconds(2)); } catch { }
+
+        while (_queue.TryDequeue(out var op))
+            Abandon(op, new ObjectDisposedException(nameof(DiscordSendQueue)));
+
         _signal.Dispose();
         _cts.Dispose();
     }

@@ -115,6 +115,7 @@ public partial class ChatboxTab
     public void DrawChannels()
     {
         ConsumeScroll();
+        DrawConfirm();
 
         var editing = Cfg.Channels.FirstOrDefault(c => c.Id == editingChannelId);
 
@@ -214,7 +215,11 @@ public partial class ChatboxTab
                 var next = new Vector2(pos.X + width - size, pos.Y);
 
                 if (theme.DeleteAction($"##chatbox-del-{channel.Id}", next, "Delete channel"))
-                    pendingRemoveId = channel.Id;
+                {
+                    var id = channel.Id;
+                    Confirm($"Delete {channel.Name}?", "Removes the channel and its stored history. This cannot be undone.",
+                        () => pendingRemoveId = id);
+                }
             },
             showChevron: true,
             rowWidth: rowWidth,
@@ -617,8 +622,9 @@ public partial class ChatboxTab
 
             DrawActionRow(
                 $"chatbox-forget-{channel.Id}", FontAwesomeIcon.TrashAlt, UiTheme.TileRed,
-                "Delete History", $"{plugin.Chatbox.Store.CountFor(channel.Id)} messages stored.",
+                "Delete History", $"{StoredCount(channel.Id)} messages stored.",
                 "Delete History", innerWidth,
-                () => plugin.Chatbox.ForgetChannel(channel.Id));
+                () => Confirm($"Delete the history of {channel.Name}?", "Deletes every stored message in this channel. This cannot be undone.",
+                    () => plugin.Chatbox.ForgetChannel(channel.Id)));
         }, "History");
 }

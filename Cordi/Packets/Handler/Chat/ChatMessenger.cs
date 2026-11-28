@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,18 +13,14 @@ namespace Cordi.Packets.Handler.Chat;
 
 public class ChatMessenger : IAsyncDisposable
 {
-
     private readonly IChatGui _chat;
     private readonly IFramework _framework;
     private readonly IClientState _clientState;
-    private readonly ICommandManager _cmd;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public TimeSpan MinInterval { get; init; } = TimeSpan.FromSeconds(1.0);
     public const int MaxMessageLength = 450;
-
-    public int MaxLength { get; init; } = MaxMessageLength;
-    public int MaxPending { get; init; } = 50;
+    public const int MaxPending = 50;
 
     private long _pending;
     private long _sent;
@@ -37,25 +32,14 @@ public class ChatMessenger : IAsyncDisposable
     public long Failed => Interlocked.Read(ref _failed);
     public long Dropped => Interlocked.Read(ref _dropped);
 
-    public event Action<XivChatType, string, Exception>? OnSendFailed;
-    public event Action<XivChatType, string>? OnSendDropped;
-
     private DateTime _lastSendUtc = DateTime.MinValue;
-    private readonly MethodInfo? _sendMessageMI;
 
-    public ChatMessenger(IChatGui chatGui, IFramework framework, IClientState clientState, ICommandManager cmd)
+    public ChatMessenger(IChatGui chatGui, IFramework framework, IClientState clientState)
     {
         _chat = chatGui;
         _framework = framework;
         _clientState = clientState;
-        _cmd = cmd;
-
-        _sendMessageMI = _chat.GetType().GetMethod("SendMessage", new[] { typeof(string) });
     }
-
-
-
-
 
     public virtual async Task SendAsync(XivChatType type, string message, string? tellTarget = null, bool echoLocally = false, CancellationToken ct = default)
     {
@@ -63,7 +47,6 @@ public class ChatMessenger : IAsyncDisposable
         {
             Interlocked.Increment(ref _dropped);
             _chat.PrintError($"[Cordi] Dropped {type} send — pending backlog full ({MaxPending}).");
-            OnSendDropped?.Invoke(type, message);
             return;
         }
 
@@ -86,7 +69,7 @@ public class ChatMessenger : IAsyncDisposable
                 return;
             }
 
-            var msg = Sanitize(message, MaxLength);
+            var msg = Sanitize(message, MaxMessageLength);
             string full;
 
             if (type == XivChatType.None)
@@ -143,7 +126,6 @@ public class ChatMessenger : IAsyncDisposable
             catch (Exception ex)
             {
                 Interlocked.Increment(ref _failed);
-                OnSendFailed?.Invoke(type, message, ex);
                 throw;
             }
 

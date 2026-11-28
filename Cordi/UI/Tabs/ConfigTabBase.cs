@@ -127,7 +127,7 @@ public abstract class ConfigTabBase
         }
     }
 
-    protected void Save() => plugin.Config.Save();
+    protected void Save() => plugin.Config.RequestSave();
 
     protected void DrawToggleRow(
         string id,
@@ -278,14 +278,24 @@ public abstract class ConfigTabBase
     {
         var thread = new System.Threading.Thread(() =>
         {
-            using var dialog = new System.Windows.Forms.OpenFileDialog
+            try
             {
-                Filter = "Audio Files|*.wav;*.mp3|All files|*.*",
-                CheckFileExists = true,
-            };
+                using var dialog = new System.Windows.Forms.OpenFileDialog
+                {
+                    Filter = "Audio Files|*.wav;*.mp3|All files|*.*",
+                    CheckFileExists = true,
+                };
 
-            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                onPicked(dialog.FileName);
+                if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+
+                var path = dialog.FileName;
+                CordiPlugin.Plugin.LogService.FireAndForget(
+                    Service.Framework.RunOnFrameworkThread(() => onPicked(path)), "Audio", "Failed to apply the picked sound file");
+            }
+            catch (Exception ex)
+            {
+                CordiPlugin.Plugin.LogService.Error("Audio", "Sound file picker failed", ex);
+            }
         });
 
         thread.SetApartmentState(System.Threading.ApartmentState.STA);

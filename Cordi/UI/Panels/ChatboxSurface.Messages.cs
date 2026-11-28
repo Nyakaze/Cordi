@@ -38,6 +38,16 @@ public sealed partial class ChatboxSurface
         ForgetRow(message.Seq);
     }
     private readonly System.Collections.Generic.List<ChatboxMessage> _drawBuffer = new();
+    private ChatboxChannelState? _drawSource;
+    private long _drawVersion = -1;
+
+    private void RefreshDrawBuffer(ChatboxChannelState channel)
+    {
+        if (ReferenceEquals(_drawSource, channel) && _drawVersion == channel.Version) return;
+
+        _drawVersion = channel.SnapshotInto(_drawBuffer);
+        _drawSource = channel;
+    }
 
     private bool HoveringRect(Vector2 min, Vector2 max) =>
         ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
@@ -55,9 +65,8 @@ public sealed partial class ChatboxSurface
 
         HookTranslation();
         DrainTranslationDirty();
-        DrainOutgoingSends();
 
-        channel.SnapshotInto(_drawBuffer);
+        RefreshDrawBuffer(channel);
         if (_drawBuffer.Count == 0)
         {
             ImGui.Dummy(new Vector2(0, _theme.Gap()));
@@ -69,7 +78,7 @@ public sealed partial class ChatboxSurface
         var dividerSeq = Config.ShowNewMessageDivider ? channel.DividerSeq : 0;
         var pendingJump = _scrollToSeq;
 
-        if (DrawHistoryLoader(channel)) channel.SnapshotInto(_drawBuffer);
+        if (DrawHistoryLoader(channel)) RefreshDrawBuffer(channel);
 
         SyncRowMetrics(MathF.Max(ImGui.GetContentRegionAvail().X, 80f), dividerSeq);
 
@@ -491,7 +500,7 @@ public sealed partial class ChatboxSurface
     private void DrawMentionSegment(ContentSegment segment)
     {
         var background = DimColor(Config.MentionColor, segment.TargetsMe ? 0.75f : 0.30f);
-        var foreground = segment.TargetsMe ? new Vector4(1f, 1f, 1f, 1f) : Lighten(Config.MentionColor);
+        var foreground = segment.TargetsMe ? Vector4.One : Lighten(Config.MentionColor);
         _flow.Pill(segment.Text, background, foreground, _theme.Radius(0.4f));
     }
 
@@ -509,7 +518,7 @@ public sealed partial class ChatboxSurface
 
             if (texture == null)
             {
-                if (_theme.SecondaryButton(ShortUrl(attachment))) OpenLink(attachment);
+                if (_theme.SecondaryButton($"{ShortUrl(attachment)}##att-{message.Seq}-{attachment.GetHashCode()}")) OpenLink(attachment);
                 continue;
             }
 

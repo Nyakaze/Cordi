@@ -15,7 +15,6 @@ namespace Cordi.UI.Windows;
 public sealed partial class ConfigWindow : Window, IDisposable
 {
     private readonly Configuration.Configuration config;
-    private readonly Services.Discord.DiscordHandler discord;
     private readonly Services.Discord.Connection.DiscordConnection connection;
     private readonly Services.CordiLogService log;
     private readonly UiTheme theme = new UiTheme();
@@ -43,13 +42,11 @@ public sealed partial class ConfigWindow : Window, IDisposable
     public ConfigWindow(
         CordiPlugin plugin,
         Configuration.Configuration config,
-        Services.Discord.DiscordHandler discord,
         Services.Discord.Connection.DiscordConnection connection,
         Services.CordiLogService log)
         : base("Cordi", ImGuiWindowFlags.None)
     {
         this.config = config;
-        this.discord = discord;
         this.connection = connection;
         this.log = log;
 

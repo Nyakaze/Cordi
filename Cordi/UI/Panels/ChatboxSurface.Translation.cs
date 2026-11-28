@@ -23,19 +23,12 @@ public sealed partial class ChatboxSurface
     private static readonly IReadOnlyList<DropdownItem> LanguageOptions = BuildLanguageOptions();
 
     private readonly ConcurrentQueue<long> _translationDirty = new();
-    private readonly ConcurrentQueue<OutgoingSend> _outgoingSends = new();
-    private readonly object _outgoingGate = new();
-    private Task _outgoingChain = Task.CompletedTask;
     private bool _translationHooked;
-    private int _outgoingPending;
 
     private ChatboxMessage? _languageMenuMessage;
     private Vector2 _languageMenuMin;
     private Vector2 _languageMenuMax;
     private bool _openLanguageMenu;
-
-    private readonly record struct OutgoingSend(
-        string ChannelId, string Text, ChatboxReplyRef? Reply, IReadOnlyList<ChatboxUpload>? Uploads);
 
     private TranslationConfig Translation => _plugin.Config.Translation;
 
@@ -60,7 +53,7 @@ public sealed partial class ChatboxSurface
         ImGui.SameLine(0, spacing);
 
         var target = OutgoingTarget;
-        var busy = Volatile.Read(ref _outgoingPending) > 0;
+        var busy = Chatbox.OutgoingTranslationsPending > 0;
         var icon = busy ? FontAwesomeIcon.Spinner : FontAwesomeIcon.Language;
         var language = TranslationLanguages.NameOf(target);
 
@@ -80,7 +73,7 @@ public sealed partial class ChatboxSurface
         if (clicked)
         {
             Translation.AutoTranslateOutgoing = !AutoTranslateOn;
-            _plugin.Config.Save();
+            _plugin.Config.RequestSave();
         }
 
         _theme.OptionMenu(
@@ -97,7 +90,7 @@ public sealed partial class ChatboxSurface
     private void SetOutgoingLanguage(string iso)
     {
         Translation.OutgoingLanguage = TranslationLanguages.Normalize(iso);
-        _plugin.Config.Save();
+        _plugin.Config.RequestSave();
     }
 
     private bool AutoTranslateReady(string text)
@@ -111,46 +104,8 @@ public sealed partial class ChatboxSurface
     }
 
     private void QueueOutgoingTranslation(
-        string channelId, string text, ChatboxReplyRef? reply, IReadOnlyList<ChatboxUpload>? uploads)
-    {
-        var target = OutgoingTarget;
-
-        Interlocked.Increment(ref _outgoingPending);
-
-        lock (_outgoingGate)
-        {
-            _outgoingChain = _outgoingChain
-                .ContinueWith(_ => TranslateOutgoingAsync(channelId, text, reply, uploads, target), TaskScheduler.Default)
-                .Unwrap();
-        }
-    }
-
-    private async Task TranslateOutgoingAsync(
-        string channelId, string text, ChatboxReplyRef? reply, IReadOnlyList<ChatboxUpload>? uploads, string target)
-    {
-        var final = text;
-
-        try
-        {
-            var result = await Chatbox.Translator.TranslateTextAsync(text, target).ConfigureAwait(false);
-            if (result.Success && result.Text.Length > 0) final = result.Text;
-        }
-        catch (Exception ex)
-        {
-            _plugin.LogService.Error("UI", "Failed to translate the outgoing message", ex);
-        }
-        finally
-        {
-            Interlocked.Decrement(ref _outgoingPending);
-            _outgoingSends.Enqueue(new OutgoingSend(channelId, final, reply, uploads));
-        }
-    }
-
-    private void DrainOutgoingSends()
-    {
-        while (_outgoingSends.TryDequeue(out var pending))
-            Chatbox.Send(pending.ChannelId, pending.Text, pending.Reply, pending.Uploads);
-    }
+        string channelId, string text, ChatboxReplyRef? reply, IReadOnlyList<ChatboxUpload>? uploads) =>
+        Chatbox.SendTranslated(channelId, text, OutgoingTarget, reply, uploads);
 
     private void DrawOutgoingMarker(Vector2 inputMin, Vector2 inputMax)
     {

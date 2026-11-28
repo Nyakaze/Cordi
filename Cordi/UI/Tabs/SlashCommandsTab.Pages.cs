@@ -39,7 +39,11 @@ public partial class SlashCommandsTab
                     : "Nothing is registered, existing commands stay untouched",
                 innerWidth,
                 () => Config.Enabled,
-                value => Config.Enabled = value));
+                value =>
+                {
+                    Config.Enabled = value;
+                    if (value) SyncAll();
+                }));
     }
 
     private void DrawDiscordCard()

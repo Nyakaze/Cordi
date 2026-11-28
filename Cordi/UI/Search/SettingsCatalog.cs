@@ -247,8 +247,6 @@ public static class SettingsCatalog
             ("", "Translate my Message into", "outgoing language"),
             ("", "Remember Translations", "translation cache"),
             ("", "Cache Size", "translation cache entries"),
-            ("", "Parallel Requests", "translation concurrency"),
-            ("", "Request Timeout", "translation timeout"),
             ("", "This Session", "translation statistics"),
             ("", "Clear Cache", "translation cache reset"));
 

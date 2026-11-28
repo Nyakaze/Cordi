@@ -97,17 +97,30 @@ public sealed partial class ChatboxService
         return order != 0 ? order : b.Seq.CompareTo(a.Seq);
     };
 
-    private Comparison<ChatboxMessage> ChannelComparison(int seqDirection) => (a, b) =>
+    private Comparison<ChatboxMessage> ChannelComparison(int seqDirection)
     {
-        var order = string.Compare(
-            ChannelDisplayName(a.ChannelId),
-            ChannelDisplayName(b.ChannelId),
-            StringComparison.OrdinalIgnoreCase);
+        var conversations = Config.Conversations.Items.ToArray();
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        if (order != 0) return order;
+        string Name(string id)
+        {
+            if (names.TryGetValue(id, out var name)) return name;
 
-        return seqDirection > 0 ? a.Seq.CompareTo(b.Seq) : b.Seq.CompareTo(a.Seq);
-    };
+            name = GetChannel(id)?.Config.Name
+                   ?? Array.Find(conversations, entry => string.Equals(entry.Id, id, StringComparison.Ordinal))?.Label
+                   ?? id;
+            names[id] = name;
+            return name;
+        }
+
+        return (a, b) =>
+        {
+            var order = string.Compare(Name(a.ChannelId), Name(b.ChannelId), StringComparison.OrdinalIgnoreCase);
+            if (order != 0) return order;
+
+            return seqDirection > 0 ? a.Seq.CompareTo(b.Seq) : b.Seq.CompareTo(a.Seq);
+        };
+    }
 
     private static Comparison<ChatboxMessage> LengthComparison(int direction) => (a, b) =>
     {

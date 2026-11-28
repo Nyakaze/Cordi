@@ -62,101 +62,6 @@ public sealed partial class UiTheme
         ImGui.SetCursorScreenPos(p + size + new Vector2(Gap(0.5f), 0));
     }
 
-    public UiBadgeToggleResult BadgeToggle(
-    string id,
-    ref bool state,
-    ReadOnlySpan<char> label,
-    float height = 28f,
-    bool iconOnRight = true,
-    Vector4? bgOn = null,
-    Vector4? bgOff = null,
-    Vector4? fg = null,
-    float sidePaddingMul = 0.8f
-    )
-    {
-        float scale = ImGuiHelpers.GlobalScale;
-
-        var _bgOn = bgOn ?? new Vector4(0.80f, 0.30f, 0.28f, 1f);
-        var _bgOff = bgOff ?? new Vector4(0.30f, 0.78f, 0.40f, 1f);
-        var _fg = fg ?? new Vector4(1f, 1f, 1f, 1f);
-
-        float hPx = height * scale;
-        float padX = PadX(sidePaddingMul);
-        float padY = MathF.Max((hPx - ImGui.GetTextLineHeight()) * 0.5f, PadY(0.3f));
-        float gap = Gap(0.5f);
-        float iconBox = hPx - 2f * (PadY(0.25f));
-        iconBox = MathF.Max(iconBox, 14f * scale);
-
-        string text = label.ToString();
-        var textSize = ImGui.CalcTextSize(text);
-
-        float wPx = padX + (iconBox + gap) + textSize.X + padX;
-
-        var p = ImGui.GetCursorScreenPos();
-        var dl = ImGui.GetWindowDrawList();
-        var rMin = p;
-        var rMax = p + new Vector2(wPx, hPx);
-        var rectSize = rMax - rMin;
-
-        ImGui.InvisibleButton("##" + id, rectSize);
-        ImGui.SetItemAllowOverlap();
-        bool pressed = ImGui.IsItemClicked(ImGuiMouseButton.Left);
-
-        var bg = state ? _bgOn : _bgOff;
-        dl.AddRectFilled(rMin, rMax, ImGui.GetColorU32(bg), Radius(0.9f));
-        dl.AddRect(rMin, rMax, ImGui.GetColorU32(WindowBorder), Radius(0.9f));
-
-
-
-        Vector2 iconMin, iconMax, textPos;
-
-        if (iconOnRight)
-        {
-            textPos = new Vector2(rMin.X + padX, rMin.Y + (hPx - textSize.Y) * 0.5f);
-            iconMin = new Vector2(rMax.X - padX - iconBox, rMin.Y + (hPx - iconBox) * 0.5f);
-        }
-        else
-        {
-            iconMin = new Vector2(rMin.X + padX, rMin.Y + (hPx - iconBox) * 0.5f);
-            textPos = new Vector2(iconMin.X + iconBox + gap, rMin.Y + (hPx - textSize.Y) * 0.5f);
-        }
-        iconMax = iconMin + new Vector2(iconBox, iconBox);
-
-        using (ImRaii.PushColor(ImGuiCol.Text, _fg))
-        {
-            ImGui.SetCursorScreenPos(textPos);
-            ImGui.TextUnformatted(text);
-        }
-
-        var center = (iconMin + iconMax) * 0.5f;
-
-        if (!state)
-        {
-            var a = center + new Vector2(-iconBox * 0.25f, -iconBox * 0.35f);
-            var b = center + new Vector2(-iconBox * 0.25f, iconBox * 0.35f);
-            var c = center + new Vector2(iconBox * 0.32f, 0f);
-            dl.AddTriangleFilled(a, b, c, ImGui.GetColorU32(_fg));
-        }
-        else
-        {
-            float r = iconBox * 0.35f;
-            dl.AddRectFilled(center - new Vector2(r, r), center + new Vector2(r, r), ImGui.GetColorU32(_fg), 2f * scale);
-        }
-
-
-        bool changed = false;
-        if (pressed) { state = !state; changed = true; }
-
-        ImGui.SetCursorScreenPos(new Vector2(rMax.X + Gap(0.5f), rMin.Y));
-
-        return new UiBadgeToggleResult
-        {
-            Clicked = pressed,
-            StateChanged = changed
-        };
-    }
-
-
     public bool TextInput(string id, Vector2 pos, float width, ref string value, int maxLength, string hint = "", ImGuiInputTextFlags flags = ImGuiInputTextFlags.None)
     {
         float height = Scaled(ControlHeight);
@@ -419,24 +324,6 @@ public sealed partial class UiTheme
     private static uint Faded(Vector4 color, float alpha) =>
         ImGui.GetColorU32(new Vector4(color.X, color.Y, color.Z, color.W * alpha));
 
-    private Vector4 CardBgOr(Vector4? fallback = null) => CardBg != default ? CardBg : (fallback ?? new Vector4(0.11f, 0.12f, 0.14f, 1f));
-
-    private Vector4 WindowBorderOr() => WindowBorder.W > 0 ? WindowBorder : new Vector4(0.23f, 0.25f, 0.30f, 1f);
-    private Vector4 TextOr() => Text.W > 0 ? Text : new Vector4(0.92f, 0.92f, 0.96f, 1f);
-    private Vector4 MutedOr() => MutedText.W > 0 ? MutedText : new Vector4(0.70f, 0.72f, 0.78f, 1f);
-
-
-    public bool ConfigCheckbox(string label, ref bool configValue, Action saveAction)
-    {
-        bool changed = ImGui.Checkbox(label, ref configValue);
-        if (changed)
-        {
-            saveAction();
-        }
-        HoverHandIfItem();
-        return changed;
-    }
-
     public void ChannelPicker(
         string id,
         string currentId,
@@ -451,28 +338,41 @@ public sealed partial class UiTheme
             ImGui.TextColored(MutedText, "Discord Channel:");
         }
 
-        string preview = defaultLabel;
-        if (!string.IsNullOrEmpty(currentId) && channels != null)
-        {
-            var ch = channels.FirstOrDefault(c => c.Id.ToString() == currentId);
-            if (ch != null) preview = $"#{ch.Name}";
-            else preview = currentId;
-        }
+        var (items, labels) = ChannelItems(channels ?? [], defaultLabel);
+
+        string preview = string.IsNullOrEmpty(currentId)
+            ? defaultLabel
+            : labels.TryGetValue(currentId, out var label) ? label : currentId;
 
         float pickerWidth = width ?? (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().FramePadding.X * 2);
 
-        var items = new List<Cordi.UI.Components.DropdownItem>
+        Dropdown.Draw(id, pickerWidth, preview, !string.IsNullOrEmpty(currentId), items, currentId, onWaitSelection);
+    }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<Crovus.Models.DiscordChannel>,
+        Dictionary<string, (List<Cordi.UI.Components.DropdownItem> Items, Dictionary<string, string> Labels)>> _channelItems = new();
+
+    private (List<Cordi.UI.Components.DropdownItem> Items, Dictionary<string, string> Labels) ChannelItems(
+        IReadOnlyList<Crovus.Models.DiscordChannel> channels, string defaultLabel)
+    {
+        var byLabel = _channelItems.GetOrCreateValue(channels);
+        if (byLabel.TryGetValue(defaultLabel, out var cached)) return cached;
+
+        var items = new List<Cordi.UI.Components.DropdownItem>(channels.Count + 1)
         {
             new() { Key = string.Empty, Label = defaultLabel },
         };
+        var labels = new Dictionary<string, string>(channels.Count, StringComparer.Ordinal);
 
-        if (channels != null)
+        foreach (var channel in channels)
         {
-            foreach (var channel in channels)
-                items.Add(new Cordi.UI.Components.DropdownItem { Key = channel.Id.ToString(), Label = $"#{channel.Name}" });
+            var key = channel.Id.ToString();
+            var text = $"#{channel.Name}";
+            items.Add(new Cordi.UI.Components.DropdownItem { Key = key, Label = text });
+            labels[key] = text;
         }
 
-        Dropdown.Draw(id, pickerWidth, preview, !string.IsNullOrEmpty(currentId), items, currentId, onWaitSelection);
+        return byLabel[defaultLabel] = (items, labels);
     }
 
     public void OptionPicker(
@@ -532,14 +432,17 @@ public sealed partial class UiTheme
 
         float pickerWidth = width ?? (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().FramePadding.X * 2);
 
-        var items = new List<Cordi.UI.Components.DropdownItem>();
+        IReadOnlyList<Cordi.UI.Components.DropdownItem> items = _threadItems.GetValue(threads, static source =>
+            source.OrderBy(t => t.Value, StringComparer.OrdinalIgnoreCase)
+                .Select(t => new Cordi.UI.Components.DropdownItem { Key = t.Key.ToString(), Label = $"#{t.Value}" })
+                .ToList());
 
         if (!known && !string.IsNullOrEmpty(currentId))
-            items.Add(new Cordi.UI.Components.DropdownItem { Key = currentId, Label = currentId });
-
-        foreach (var thread in threads.OrderBy(t => t.Value, StringComparer.OrdinalIgnoreCase))
-            items.Add(new Cordi.UI.Components.DropdownItem { Key = thread.Key.ToString(), Label = $"#{thread.Value}" });
+            items = [new Cordi.UI.Components.DropdownItem { Key = currentId, Label = currentId }, .. items];
 
         Dropdown.Draw(id, pickerWidth, preview, !string.IsNullOrEmpty(currentId), items, currentId, onSelect);
     }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyDictionary<ulong, string>,
+        List<Cordi.UI.Components.DropdownItem>> _threadItems = new();
 }

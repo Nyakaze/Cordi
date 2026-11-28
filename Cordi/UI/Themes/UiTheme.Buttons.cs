@@ -15,8 +15,6 @@ using Dalamud.Interface.Components;
 
 public sealed partial class UiTheme
 {
-    public Vector2 IconActionSize() => new(Scaled(ActionButtonSize), Scaled(ControlHeight));
-
     public bool IconAction(
         string id,
         Vector2 pos,
@@ -166,46 +164,6 @@ public sealed partial class UiTheme
         return ret;
     }
 
-    public bool EnumCombo<T>(string id, ref T value) where T : struct, Enum
-    {
-        var values = Enum.GetValues<T>();
-        int currentIndex = Array.IndexOf(values, value);
-        if (currentIndex < 0) currentIndex = 0;
-
-        string[] names = Enum.GetNames<T>();
-
-        bool changed = false;
-        if (ImGui.Combo(id, ref currentIndex, names, names.Length))
-        {
-            value = values[currentIndex];
-            changed = true;
-        }
-        HoverHandIfItem();
-        return changed;
-    }
-
-    public bool EnumCombo<T>(string id, string tooltip, ref T value) where T : struct, Enum
-    {
-        var values = Enum.GetValues<T>();
-        int currentIndex = Array.IndexOf(values, value);
-        if (currentIndex < 0) currentIndex = 0;
-
-        string[] names = Enum.GetNames<T>();
-
-        bool changed = false;
-        if (ImGui.Combo(id, ref currentIndex, names, names.Length))
-        {
-            value = values[currentIndex];
-            changed = true;
-        }
-        if (!string.IsNullOrEmpty(tooltip) && ImGui.IsItemHovered())
-        {
-            Tooltip(tooltip);
-        }
-        HoverHandIfItem();
-        return changed;
-    }
-
     public bool IconButton(string id, FontAwesomeIcon icon, string tooltip = "")
     {
         bool clicked = ImGuiComponents.IconButton(id, icon);
@@ -294,43 +252,4 @@ public sealed partial class UiTheme
         var clicked = IconButton(id, icon, tooltip);
         return clicked;
     }
-
-    public bool IconToggleButton(string id, ref bool state, float size = 28f)
-    {
-        float scale = ImGuiHelpers.GlobalScale;
-        var s = new Vector2(size * scale, size * scale);
-
-
-        var colText = new Vector4(1f, 1f, 1f, 1f);
-
-        bool pressed = Button(id, s);
-        if (ImGui.IsItemHovered()) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-
-
-        var draw = ImGui.GetWindowDrawList();
-        var pos = ImGui.GetItemRectMin();
-        var max = ImGui.GetItemRectMax();
-        var center = (pos + max) * 0.5f;
-
-        if (!state)
-        {
-            var a = center + new Vector2(-4f * scale, -6f * scale);
-            var b = center + new Vector2(-4f * scale, 6f * scale);
-            var c = center + new Vector2(6f * scale, 0f * scale);
-            draw.AddTriangleFilled(a, b, c, ImGui.GetColorU32(colText));
-        }
-        else
-        {
-            float r = 6f * scale;
-            draw.AddRectFilled(center - new Vector2(r, r), center + new Vector2(r, r), ImGui.GetColorU32(colText), 2f * scale);
-        }
-
-        if (pressed)
-            state = !state;
-
-        return pressed;
-    }
-
-
-
 }

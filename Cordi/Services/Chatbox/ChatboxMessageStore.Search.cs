@@ -41,7 +41,7 @@ public sealed partial class ChatboxMessageStore
 
         var fallback = new ChatboxSearchResults { Error = "Search failed.", Elapsed = watch.Elapsed };
 
-        return _database.Read(connection => Run(connection, query, regex, token, watch), fallback, "search messages");
+        return _database.ReadDetached(connection => Run(connection, query, regex, token, watch), fallback, "search messages");
     }
 
     private static ChatboxSearchResults Run(

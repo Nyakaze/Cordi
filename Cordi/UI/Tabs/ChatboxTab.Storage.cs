@@ -45,15 +45,40 @@ public partial class ChatboxTab
         });
     }
 
+    private int storageActionRunning;
+
     private void RunStorageAction(Action action)
     {
         action();
         RefreshStorageSummaries(true);
     }
 
+    private void RunStorageActionInBackground(Action action)
+    {
+        if (Interlocked.Exchange(ref storageActionRunning, 1) == 1) return;
+
+        Task.Run(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                plugin.LogService.Error("UI", "Chatbox storage action failed", ex);
+            }
+            finally
+            {
+                Volatile.Write(ref storageActionRunning, 0);
+                RefreshStorageSummaries(true);
+            }
+        });
+    }
+
     public void DrawStorage()
     {
         ConsumeScroll();
+        DrawConfirm();
 
         RefreshStorageSummaries(false);
 
@@ -96,13 +121,13 @@ public partial class ChatboxTab
                 "chatbox-cache-clear", FontAwesomeIcon.Trash, UiTheme.TileRed,
                 "Clear Cache", "Removes every stored image.",
                 "Clear", innerWidth,
-                () => RunStorageAction(() => plugin.Chatbox.ImageCache.Clear()));
+                () => RunStorageActionInBackground(() => plugin.Chatbox.ImageCache.Clear()));
 
             DrawActionRow(
                 "chatbox-cache-prune", FontAwesomeIcon.Cut, UiTheme.TileAmber,
                 "Prune Cache", "Trims the cache down to the configured maximum.",
                 "Prune", innerWidth,
-                () => RunStorageAction(() => plugin.Chatbox.ImageCache.PruneStored(Cfg.ImageCacheMaxEntries)));
+                () => RunStorageActionInBackground(() => plugin.Chatbox.ImageCache.PruneStored(Cfg.ImageCacheMaxEntries)));
         }, "Image Cache");
 
         Card.Draw("chatbox-maintenance", innerWidth =>
@@ -111,7 +136,8 @@ public partial class ChatboxTab
                 "chatbox-clear-all", FontAwesomeIcon.TrashAlt, UiTheme.TileRed,
                 "Clear all Messages", "Empties every channel, in memory and on disk.",
                 "Clear All", innerWidth,
-                () => RunStorageAction(() => plugin.Chatbox.ClearAll()));
+                () => Confirm("Clear every message?", "Empties every channel and conversation, in memory and on disk. This cannot be undone.",
+                    () => RunStorageAction(() => plugin.Chatbox.ClearAll())));
 
             DrawActionRow(
                 "chatbox-reload-channels", FontAwesomeIcon.SyncAlt, UiTheme.TileBlue,
@@ -129,7 +155,7 @@ public partial class ChatboxTab
                 "chatbox-apply-retention", FontAwesomeIcon.Broom, UiTheme.TileBlue,
                 "Prune Caches", "Trims the image cache and drops expired link previews.",
                 "Prune", innerWidth,
-                () => RunStorageAction(() => plugin.Chatbox.ApplyRetention()));
+                () => RunStorageActionInBackground(() => plugin.Chatbox.ApplyRetention()));
 
             DrawActionRow(
                 "chatbox-prune-orphans", FontAwesomeIcon.Broom, UiTheme.TileAmber,
@@ -141,7 +167,7 @@ public partial class ChatboxTab
                 "chatbox-compact-db", FontAwesomeIcon.Compress, UiTheme.TileTeal,
                 "Compact Database", "Reclaims disk space after large deletions.",
                 "Compact", innerWidth,
-                () => RunStorageAction(() => plugin.Chatbox.Database.Compact()));
+                () => RunStorageActionInBackground(() => plugin.Chatbox.Database.Compact()));
         }, "Maintenance");
     }
 }

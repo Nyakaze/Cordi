@@ -9,13 +9,13 @@ namespace Cordi.Services.Features;
 public class PartyDiscordNotifier
 {
     private readonly Configuration.Configuration _config;
-    private readonly Discord.DiscordHandler _discord;
+    private readonly Discord.Send.DiscordSender _discord;
     private readonly Discord.DiscordEmbedFactory _embeds;
     private readonly LodestoneService _lodestone;
 
     public PartyDiscordNotifier(
         Configuration.Configuration config,
-        Discord.DiscordHandler discord,
+        Discord.Send.DiscordSender discord,
         Discord.DiscordEmbedFactory embeds,
         LodestoneService lodestone)
     {

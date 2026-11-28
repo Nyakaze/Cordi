@@ -16,6 +16,7 @@ public sealed class TranslationRequest
     public required string Text { get; init; }
     public required string TargetIso { get; init; }
     public string? SourceIso { get; init; }
+    public bool SourceChosen { get; init; }
     public string? Context { get; init; }
 }
 

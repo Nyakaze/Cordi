@@ -22,7 +22,5 @@ namespace Cordi.Configuration.External
     public class ExtraChatChannelInfo
     {
         public string? Name { get; set; }
-        // SharedSecret is byte[] in JSON but likely base64 string or object, 
-        // we don't need it for mapping, so can ignore or treat as object.
     }
 }

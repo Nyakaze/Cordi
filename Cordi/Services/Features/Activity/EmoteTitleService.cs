@@ -54,7 +54,7 @@ public sealed class EmoteTitleService : IDisposable
         if (_activity is { PriorityTitleExpired: true })
             _activity.ReleasePriorityTitle();
 
-        _counters.FlushIfDirty();
+        _counters.FlushIfDue(DateTime.UtcNow);
     }
 
     public void OnLogout()
@@ -84,7 +84,7 @@ public sealed class EmoteTitleService : IDisposable
         var localPlayer = _localPlayer.Character;
         if (localPlayer is null) return;
 
-        if (Service.ObjectTable.FirstOrDefault(x => (ulong)x.Address == instigatorAddr) is not IPlayerCharacter instigator)
+        if (Service.ObjectTable.CreateObjectReference((nint)instigatorAddr) is not IPlayerCharacter instigator)
             return;
 
         if (instigator.GameObjectId == targetId && !settings.TrackSelfEmotes) return;
@@ -116,8 +116,6 @@ public sealed class EmoteTitleService : IDisposable
             combo += _counters.GetCombo(key);
         }
 
-        _counters.FlushIfDirty();
-
         var partner = direction == EmoteDirection.Receiving
             ? instigator.Name.ToString()
             : PartnerName(targetId);
@@ -143,7 +141,7 @@ public sealed class EmoteTitleService : IDisposable
 
     private static string PartnerName(ulong targetId)
     {
-        if (Service.ObjectTable.FirstOrDefault(x => x.GameObjectId == targetId) is IPlayerCharacter target)
+        if (Service.ObjectTable.SearchById(targetId) is IPlayerCharacter target)
             return target.Name.ToString();
 
         return string.Empty;

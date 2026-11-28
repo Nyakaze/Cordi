@@ -1,3 +1,4 @@
+using Cordi.Configuration;
 using Cordi.Domain;
 using Cordi.Extensions;
 using Cordi.Packets.Handler.Chat;
@@ -201,10 +202,9 @@ public class EmoteLogService : IDisposable
                 _config.Stats.IncrementEmotesTracked();
                 _characters.RecordEmote(playerName, playerWorld);
             }
-
-            var blacklistEntry = _config.EmoteLog.Blacklist.FirstOrDefault(x => x.Name == playerName && x.World == playerWorld);
-            if (blacklistEntry?.DisableDiscord == true) return;
         }
+
+        if (BlacklistEntries.Find(_config.EmoteLog.Blacklist, playerName, playerWorld)?.DisableDiscord == true) return;
 
         _log.FireAndForget(
             _discordNotifier.ProcessDiscordEmote(entry.Player, emoteName, emoteCommand, isCustom),

@@ -23,6 +23,8 @@ public sealed partial class ChatboxSurface
     private readonly Dictionary<string, ChannelWidgetIds> _widgetIds = new(StringComparer.Ordinal);
 
     private bool _navDirty = true;
+    private long _navBuiltAt;
+    private const long NavRefreshMs = 250;
 
     private static readonly Comparison<ChatboxChannelConfig> NavConfigOrder = (a, b) =>
     {
@@ -49,9 +51,11 @@ public sealed partial class ChatboxSurface
 
     private List<(ChatboxChannelState? Channel, string Label, bool Closable)> NavItems()
     {
-        if (!_navDirty) return _navItems;
+        var now = Environment.TickCount64;
+        if (!_navDirty && now - _navBuiltAt < NavRefreshMs) return _navItems;
 
         _navDirty = false;
+        _navBuiltAt = now;
         _navItems.Clear();
         _navStates.Clear();
 

@@ -24,8 +24,8 @@ public sealed partial class ChatboxSurface
     private sealed class PendingUpload
     {
         public required ChatboxUpload File { get; init; }
-        public IDalamudTextureWrap? Preview { get; set; }
-        public bool Removed { get; set; }
+        public IDalamudTextureWrap? Preview;
+        public volatile bool Removed;
     }
 
     private readonly List<PendingUpload> _uploads = new();
@@ -74,8 +74,8 @@ public sealed partial class ChatboxSurface
         {
             if (!task.IsCompletedSuccessfully || task.Result == null) return;
 
-            if (pending.Removed) task.Result.Dispose();
-            else pending.Preview = task.Result;
+            pending.Preview = task.Result;
+            if (pending.Removed && Interlocked.Exchange(ref pending.Preview, null) is { } late) late.Dispose();
         });
     }
 
@@ -133,8 +133,7 @@ public sealed partial class ChatboxSurface
     private void RemoveUpload(PendingUpload upload)
     {
         upload.Removed = true;
-        upload.Preview?.Dispose();
-        upload.Preview = null;
+        Interlocked.Exchange(ref upload.Preview, null)?.Dispose();
         _uploads.Remove(upload);
     }
 

@@ -56,7 +56,7 @@ public class PeeperService : IDisposable
         Configuration.Configuration config,
         CordiLogService log,
         ICacheRegistry caches,
-        DiscordHandler discord,
+        Cordi.Services.Discord.Send.DiscordSender discord,
         DiscordEmbedFactory embeds,
         LodestoneService lodestone,
         AudioService audio,
@@ -121,10 +121,15 @@ public class PeeperService : IDisposable
     {
         if (!_config.Peeper.Enabled) return;
 
-        if (!IsSurfaceOpen() && !_config.Peeper.DetectWhenClosed) return;
-
         var localPlayer = Service.ObjectTable.LocalPlayer;
-        if (localPlayer == null) return;
+
+        if (localPlayer == null || (!IsSurfaceOpen() && !_config.Peeper.DetectWhenClosed))
+        {
+            currentPeepers.Clear();
+            foreach (var lost in _registry.TakeLost(currentPeepers))
+                UpdatePeeperStateLoss(lost);
+            return;
+        }
 
         _tick++;
         currentPeepers.Clear();
@@ -348,7 +353,7 @@ public class PeeperService : IDisposable
 
     private async Task SendAlert(PeeperState state, bool skipNotifications = false)
     {
-        var blacklistEntry = _config.Peeper.Blacklist.FirstOrDefault(x => x.Name == state.Name && x.World == state.World);
+        var blacklistEntry = BlacklistEntries.Find(_config.Peeper.Blacklist, state.Name, state.World);
 
         if (_config.Peeper.SoundEnabled && !skipNotifications && (blacklistEntry == null || !blacklistEntry.DisableSound))
         {
@@ -437,10 +442,7 @@ public class PeeperService : IDisposable
 
     private unsafe void UpdatePeeperData(IPlayerCharacter player, IPlayerCharacter localPlayer)
     {
-        var state = _registry.FindTracked(
-            player.GameObjectId,
-            player.Name.TextValue,
-            player.HomeWorld.Value.Name.ExtractText());
+        var state = _registry.FindTracked(player);
 
         if (state == null) return;
 
@@ -531,7 +533,7 @@ public class PeeperService : IDisposable
     }
 
     public bool IsBlacklisted(PeeperState peeper) =>
-        _config.Peeper.Blacklist.Exists(x => x.Name == peeper.Name && x.World == peeper.World);
+        BlacklistEntries.Find(_config.Peeper.Blacklist, peeper.Name, peeper.World) != null;
 
     public void Blacklist(PeeperState peeper)
     {

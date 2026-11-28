@@ -85,21 +85,23 @@ public static class AdvertisementFilter
         };
     }
 
-    public static bool IsValidRegex(string pattern)
-    {
-        if (string.IsNullOrWhiteSpace(pattern))
-            return false;
+    public static bool IsValidRegex(string pattern) =>
+        !string.IsNullOrWhiteSpace(pattern) && Compiled(pattern) != null;
 
+    private static readonly TimeSpan PatternTimeout = TimeSpan.FromMilliseconds(20);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex?> Patterns = new(StringComparer.Ordinal);
+
+    private static Regex? Compiled(string pattern) => Patterns.GetOrAdd(pattern, static value =>
+    {
         try
         {
-            _ = Regex.Match(string.Empty, pattern);
-            return true;
+            return new Regex(value, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, PatternTimeout);
         }
         catch (ArgumentException)
         {
-            return false;
+            return null;
         }
-    }
+    });
 
     private static int ScoreKeywords(
         AdvertisementFilterConfig config,
@@ -134,13 +136,15 @@ public static class AdvertisementFilter
         return points;
     }
 
-    private static bool MatchesRegex(string message, string pattern)
+    internal static bool MatchesRegex(string message, string pattern)
     {
+        if (Patterns.Count > 256) Patterns.Clear();
+
         try
         {
-            return Regex.IsMatch(message, pattern, RegexOptions.IgnoreCase);
+            return Compiled(pattern)?.IsMatch(message) == true;
         }
-        catch (ArgumentException)
+        catch (RegexMatchTimeoutException)
         {
             return false;
         }

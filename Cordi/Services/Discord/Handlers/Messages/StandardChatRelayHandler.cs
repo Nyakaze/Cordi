@@ -9,15 +9,15 @@ namespace Cordi.Services.Discord.Handlers.Messages;
 [DiscordHandler]
 public class StandardChatRelayHandler : IDiscordMessageHandler
 {
-    private readonly DiscordHandler _discord;
+    private readonly DiscordMessageRouter _router;
 
-    public StandardChatRelayHandler(DiscordHandler discord)
+    public StandardChatRelayHandler(DiscordMessageRouter router)
     {
-        _discord = discord;
+        _router = router;
     }
 
     public async Task HandleAsync(MessageCreatedEvent e, CancellationToken ct)
     {
-        await _discord.MessageRouter.RouteStandardMessage(e.Message, e.ChannelId);
+        await _router.RouteStandardMessage(e.Message, e.ChannelId);
     }
 }

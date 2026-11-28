@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 
 using Cordi.Services;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 
 namespace Cordi.Services.Features;
 
@@ -41,6 +42,17 @@ public sealed class PeeperRegistry
     public bool TryGetActive(ulong id, out PeeperState state)
     {
         lock (_gate) return _active.TryGetValue(id, out state!);
+    }
+
+    public PeeperState? FindTracked(IPlayerCharacter player)
+    {
+        lock (_gate)
+        {
+            if (_active.TryGetValue(player.GameObjectId, out var active)) return active;
+            if (_history.Count == 0) return null;
+        }
+
+        return FindTracked(player.GameObjectId, player.Name.TextValue, player.HomeWorld.Value.Name.ExtractText());
     }
 
     public PeeperState? FindTracked(ulong id, string name, string world)

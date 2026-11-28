@@ -51,7 +51,7 @@ public sealed class CordiLogService
         lock (_lock)
         {
             _entries.Add(entry);
-            if (_entries.Count > MaxEntries)
+            if (_entries.Count > MaxEntries + MaxEntries / 10)
                 _entries.RemoveRange(0, _entries.Count - MaxEntries);
             _version++;
         }

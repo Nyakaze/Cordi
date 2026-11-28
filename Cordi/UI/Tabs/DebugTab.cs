@@ -272,7 +272,7 @@ public class DebugTab : ConfigTabBase
                 ImGui.TextColored(theme.MutedText, "Game chat messenger");
                 theme.SpacerY(0.3f);
                 DrawQueueRow(avail,
-                    pending: cm?.Pending ?? 0, capacity: cm?.MaxPending ?? 0,
+                    pending: cm?.Pending ?? 0, capacity: cm == null ? 0 : Cordi.Packets.Handler.Chat.ChatMessenger.MaxPending,
                     sent: cm?.Sent ?? 0, retried: 0,
                     failed: cm?.Failed ?? 0, dropped: cm?.Dropped ?? 0);
             }
@@ -289,7 +289,7 @@ public class DebugTab : ConfigTabBase
             var pendColor = capacity > 0 && pending >= capacity * 0.8
                 ? UiTheme.ColorDangerText
                 : capacity > 0 && pending >= capacity * 0.5
-                    ? new Vector4(1f, 0.85f, 0.3f, 1f)
+                    ? UiTheme.ColorWarningText
                     : UiTheme.ColorSuccessText;
             ImGui.TextColored(pendColor, $"{pending} / {capacity}");
         }
@@ -306,7 +306,7 @@ public class DebugTab : ConfigTabBase
         {
             ImGui.TextColored(theme.MutedText, "Retried");
             if (retried == 0) ImGui.TextColored(theme.MutedText, "0");
-            else ImGui.TextColored(new Vector4(1f, 0.85f, 0.3f, 1f), retried.ToString("N0"));
+            else ImGui.TextColored(UiTheme.ColorWarningText, retried.ToString("N0"));
         }
 
         ImGui.SameLine(col * 3);
@@ -329,7 +329,7 @@ public class DebugTab : ConfigTabBase
     private Vector4 HitRateColor(double rate)
     {
         if (rate >= 80) return UiTheme.ColorSuccessText;
-        if (rate >= 50) return new Vector4(1f, 0.85f, 0.3f, 1f);
+        if (rate >= 50) return UiTheme.ColorWarningText;
         return UiTheme.ColorDangerText;
     }
 
@@ -366,12 +366,6 @@ public class DebugTab : ConfigTabBase
 
                 theme.SpacerY(0.5f);
 
-                if (ImGui.Button("Trigger Join"))
-                {
-                }
-                theme.HoverHandIfItem();
-
-                ImGui.SameLine();
 
                 if (ImGui.Button("Trigger Leave"))
                 {
@@ -472,7 +466,7 @@ public class DebugTab : ConfigTabBase
                         }
                         else
                         {
-                            ImGui.TextColored(new Vector4(1f, 0.64f, 0f, 1f), "Initializing / Connecting...");
+                            ImGui.TextColored(UiTheme.ColorWarning, "Initializing / Connecting...");
                         }
                     }
                     else
@@ -500,26 +494,8 @@ public class DebugTab : ConfigTabBase
                 theme.SpacerY(1f);
 
                 if (ImGui.Button("Restart Bot##dbgRestart", new Vector2(120, 0)))
-                {
-                    plugin.Discord.Stop();
-                    plugin.Discord.Start();
-                }
+                    plugin.LogService.FireAndForget(plugin.DiscordConnection.StartAsync(), "Debug", "Bot restart failed");
                 theme.HoverHandIfItem();
-
-                ImGui.SameLine();
-
-                if (ImGui.Button("Force Reconnect", new Vector2(150, 0)))
-                {
-                    if (isConnected)
-                    {
-                        _ = Task.Run(async () =>
-                        {
-                            await plugin.Discord.Stop();
-                            await plugin.Discord.Start();
-                        });
-                    }
-                }
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Attempt to reconnect the gateway socket.");
             }
         );
     }
@@ -1488,12 +1464,12 @@ public class DebugTab : ConfigTabBase
                             ImGui.TableNextColumn();
 
                             var dotColor = cmd.IsEmote
-                                ? new Vector4(0.3f, 0.7f, 1f, 1f)
-                                : cmd.IsEnabled ? UiTheme.ColorSuccessText : new Vector4(0.5f, 0.5f, 0.5f, 1f);
+                                ? UiTheme.TileBlue
+                                : cmd.IsEnabled ? UiTheme.ColorSuccessText : UiTheme.ColorOffline;
                             ImGui.TextColored(dotColor, (cmd.IsEmote || cmd.IsEnabled) ? "*" : " ");
 
                             ImGui.TableNextColumn();
-                            if (!cmd.IsEnabled) ImGui.PushStyleVar(ImGuiStyleVar.Alpha, 0.5f);
+                            var fadedScope = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.5f, !cmd.IsEnabled);
                             ImGui.TextUnformatted($"/{cmd.Name}");
 
                             ImGui.TableNextColumn();
@@ -1514,7 +1490,7 @@ public class DebugTab : ConfigTabBase
                                     p.Required ? $"{p.Name}*" : p.Name));
                                 ImGui.TextColored(theme.MutedText, paramStr);
                             }
-                            if (!cmd.IsEnabled) ImGui.PopStyleVar();
+                            fadedScope.Dispose();
                         }
                     }
                 }

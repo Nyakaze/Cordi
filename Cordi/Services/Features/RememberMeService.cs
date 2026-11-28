@@ -5,7 +5,7 @@ using Cordi.Domain;
 
 namespace Cordi.Services.Features;
 
-public class RememberMeService : IDisposable
+public class RememberMeService
 {
     private const string LogSource = "RememberMe";
 
@@ -93,9 +93,5 @@ public class RememberMeService : IDisposable
             return $"{(int)(timeSpan.TotalDays / 30)} month{((int)(timeSpan.TotalDays / 30) != 1 ? "s" : "")} ago";
 
         return $"{(int)(timeSpan.TotalDays / 365)} year{((int)(timeSpan.TotalDays / 365) != 1 ? "s" : "")} ago";
-    }
-
-    public void Dispose()
-    {
     }
 }

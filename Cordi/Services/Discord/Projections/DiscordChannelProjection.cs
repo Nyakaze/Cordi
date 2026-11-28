@@ -100,13 +100,6 @@ public sealed class DiscordChannelProjection : IDisposable
             .ToDictionary(thread => thread.Id.Value, thread => thread.Name)
         ?? new Dictionary<ulong, string>();
 
-    public string GetThreadName(ulong threadId)
-    {
-        ResolveThread(threadId, out var name);
-
-        return name;
-    }
-
     public ThreadStatus ResolveThread(ulong threadId, out string name)
     {
         if (Find(threadId) is { } thread)

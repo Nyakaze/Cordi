@@ -22,6 +22,8 @@ public sealed class ChatboxImageCache : IDisposable
 
     private const int DisposeDelayFrames = 4;
     private const int MaxImageBytes = 16 * 1024 * 1024;
+    private const int MaxAnimatedFrames = 120;
+    private const long MaxAnimatedPixels = 32L * 1024 * 1024;
 
     private static readonly Regex EmoteFallbackRegex = new(
         @"^(?<base>https?://(?:cdn|media)\.discord(?:app)?\.(?:com|net)/emojis/\d{5,25})\.(?:gif|webp)(?:\?\S*)?$",
@@ -31,7 +33,7 @@ public sealed class ChatboxImageCache : IDisposable
         @"^https?://(?:cdn|media)\.discord(?:app)?\.(?:com|net)/attachments/\d{5,25}/\d{5,25}/",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    private static readonly HttpClient Http = CreateClient();
+    private static readonly HttpClient Http = CreateClient(ChatboxEmbedCache.PublicOnlyHandler());
     private static readonly TimeSpan FailureBackoff = TimeSpan.FromMinutes(5);
 
     private readonly ChatboxDatabase _database;
@@ -46,7 +48,7 @@ public sealed class ChatboxImageCache : IDisposable
     private readonly ChatboxFetchQueue _fetch = new(4, FailureBackoff, "Image load");
     private long _frame;
     private int _tickedFrame = -1;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public ChatboxImageCache(
         ChatboxDatabase database,
@@ -68,13 +70,9 @@ public sealed class ChatboxImageCache : IDisposable
     public int AnimatedTextures => _animated.Count;
     public bool HasUnloaded => !_unloaded.IsEmpty;
 
-    private static HttpClient CreateClient()
+    internal static HttpClient CreateClient(HttpMessageHandler handler)
     {
-        var handler = new HttpClientHandler
-        {
-            AutomaticDecompression = System.Net.DecompressionMethods.All,
-        };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = MaxImageBytes };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
         client.DefaultRequestHeaders.Accept.ParseAdd("image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
         return client;
@@ -83,8 +81,6 @@ public sealed class ChatboxImageCache : IDisposable
     public IDalamudTextureWrap? Get(string? url)
     {
         if (_disposed || string.IsNullOrWhiteSpace(url)) return null;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
-        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return null;
 
         if (_textures.TryGetValue(url, out var wrap))
         {
@@ -93,6 +89,8 @@ public sealed class ChatboxImageCache : IDisposable
         }
 
         if (_unloaded.ContainsKey(url)) return null;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return null;
 
         _fetch.Enqueue(url, ResolveAsync);
         return null;
@@ -117,8 +115,8 @@ public sealed class ChatboxImageCache : IDisposable
         if (animate && !_animated.IsEmpty)
         {
             var milliseconds = deltaSeconds * 1000d;
-            foreach (var wrap in _animated.Values)
-                wrap.Advance(milliseconds);
+            foreach (var pair in _animated)
+                pair.Value.Advance(milliseconds);
         }
 
         while (_graveyard.TryPeek(out var pending) && frame - pending.Frame >= DisposeDelayFrames)
@@ -226,6 +224,12 @@ public sealed class ChatboxImageCache : IDisposable
             return;
         }
 
+        if (_disposed && _textures.TryRemove(url, out var late))
+        {
+            late.Dispose();
+            return;
+        }
+
         if (wrap is AnimatedTextureWrap animated)
             _animated[url] = animated;
     }
@@ -261,6 +265,13 @@ public sealed class ChatboxImageCache : IDisposable
         return match.Success ? $"{match.Groups["base"].Value}.png?size=96" : null;
     }
 
+    internal static int AnimatedFrameBudget(int width, int height, int frameCount)
+    {
+        var perFrame = Math.Max(1L, (long)width * height);
+        var frames = (int)Math.Min(Math.Min(frameCount, MaxAnimatedFrames), MaxAnimatedPixels / perFrame);
+        return frames < 2 ? 0 : frames;
+    }
+
     private static bool IsGifBytes(byte[] bytes)
     {
         return bytes.Length >= 6 &&
@@ -272,20 +283,19 @@ public sealed class ChatboxImageCache : IDisposable
     {
         if (_animationEnabled() && IsGifBytes(bytes))
         {
+            var frames = new List<(IDalamudTextureWrap Wrap, int DelayMs)>();
+
             try
             {
                 using var ms = new MemoryStream(bytes);
                 using var image = System.Drawing.Image.FromStream(ms);
                 var dimension = System.Drawing.Imaging.FrameDimension.Time;
-                var frameCount = image.GetFrameCount(dimension);
+                var maxFrames = AnimatedFrameBudget(image.Width, image.Height, image.GetFrameCount(dimension));
 
-                if (frameCount > 1)
+                if (maxFrames > 1)
                 {
                     var delayProp = image.PropertyItems.FirstOrDefault(p => p.Id == 0x5100);
                     var delayBytes = delayProp?.Value;
-
-                    var frames = new List<(IDalamudTextureWrap Wrap, int DelayMs)>(frameCount);
-                    var maxFrames = Math.Min(frameCount, 120);
 
                     for (var i = 0; i < maxFrames; i++)
                     {
@@ -321,6 +331,8 @@ public sealed class ChatboxImageCache : IDisposable
             }
             catch (Exception ex)
             {
+                foreach (var frame in frames) frame.Wrap.Dispose();
+                if (ex is OperationCanceledException) throw;
                 Log.Debug("Chatbox", $"Animated GIF decode failed, falling back to static: {ex.Message}");
             }
         }

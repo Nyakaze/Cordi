@@ -3,13 +3,12 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
-using Dalamud.Plugin.Services;
 
 namespace Cordi.Services.Features;
 
-public class ScreenshotService
+public class ScreenshotService(CordiLogService log)
 {
-    private static readonly IPluginLog Logger = Service.Log;
+    private const string LogSource = "Screenshot";
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -37,10 +36,6 @@ public class ScreenshotService
         public int X, Y;
     }
 
-    /// <summary>
-    /// Captures the FFXIV game window client area and returns the image as a PNG MemoryStream.
-    /// Returns null if capture fails.
-    /// </summary>
     public MemoryStream? CaptureGameWindow()
     {
         try
@@ -48,13 +43,13 @@ public class ScreenshotService
             var hwnd = GetGameWindowHandle();
             if (hwnd == IntPtr.Zero)
             {
-                Logger.Warning("[ScreenshotService] Could not find game window.");
+                log.Warning(LogSource, "Could not find the game window");
                 return null;
             }
 
             if (!GetClientRect(hwnd, out var clientRect))
             {
-                Logger.Warning("[ScreenshotService] Failed to get client rect.");
+                log.Warning(LogSource, "Failed to read the game window size");
                 return null;
             }
 
@@ -63,7 +58,7 @@ public class ScreenshotService
 
             if (width <= 0 || height <= 0)
             {
-                Logger.Warning($"[ScreenshotService] Invalid window dimensions: {width}x{height}");
+                log.Warning(LogSource, $"Invalid window dimensions: {width}x{height}");
                 return null;
             }
 
@@ -78,37 +73,27 @@ public class ScreenshotService
             bitmap.Save(stream, ImageFormat.Png);
             stream.Position = 0;
 
-            Logger.Info($"[ScreenshotService] Captured screenshot: {width}x{height}");
+            log.Info(LogSource, $"Captured screenshot: {width}x{height}");
             return stream;
         }
         catch (Exception ex)
         {
-            Logger.Error(ex, "[ScreenshotService] Failed to capture screenshot.");
+            log.Error(LogSource, "Failed to capture the screenshot", ex);
             return null;
         }
     }
 
-    /// <summary>
-    /// Gets the FFXIV game window handle by finding the current process's main window.
-    /// Falls back to the foreground window if it belongs to this process.
-    /// </summary>
     private static IntPtr GetGameWindowHandle()
     {
-        var process = System.Diagnostics.Process.GetCurrentProcess();
-        var mainWindow = process.MainWindowHandle;
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
 
-        if (mainWindow != IntPtr.Zero)
-            return mainWindow;
+        if (process.MainWindowHandle != IntPtr.Zero)
+            return process.MainWindowHandle;
 
-        // Fallback: check if the foreground window belongs to this process
         var foreground = GetForegroundWindow();
-        if (foreground != IntPtr.Zero)
-        {
-            GetWindowThreadProcessId(foreground, out uint pid);
-            if (pid == (uint)process.Id)
-                return foreground;
-        }
+        if (foreground == IntPtr.Zero) return IntPtr.Zero;
 
-        return IntPtr.Zero;
+        GetWindowThreadProcessId(foreground, out var pid);
+        return pid == (uint)process.Id ? foreground : IntPtr.Zero;
     }
 }

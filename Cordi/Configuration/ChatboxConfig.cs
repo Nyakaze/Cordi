@@ -109,6 +109,7 @@ public class ChatboxConfig : IWindowChromeConfig
 
     public bool Enabled { get; set; }
     public bool OpenOnLogin { get; set; }
+    public List<string> MutedGameSounds { get; set; } = new();
 
     public bool HideTitleBar { get; set; }
     public bool WindowLockPosition { get; set; }

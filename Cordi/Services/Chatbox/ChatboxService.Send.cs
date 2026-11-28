@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Cordi.Configuration;
 using Cordi.Domain;
 using Dalamud.Game.Text;
@@ -52,6 +55,55 @@ public sealed partial class ChatboxService
     private static bool IsTellChannel(ChatboxChannelState channel) =>
         channel.Config.GameChatTypes.Any(ChatTypes.IsTell);
 
+    private readonly object _outgoingGate = new();
+    private Task _outgoingChain = Task.CompletedTask;
+    private int _outgoingPending;
+
+    public int OutgoingTranslationsPending => Volatile.Read(ref _outgoingPending);
+
+    public void SendTranslated(string channelId, string text, string targetIso, ChatboxReplyRef? reply,
+        IReadOnlyList<ChatboxUpload>? uploads)
+    {
+        Interlocked.Increment(ref _outgoingPending);
+
+        lock (_outgoingGate)
+        {
+            _outgoingChain = _outgoingChain
+                .ContinueWith(_ => TranslateThenSendAsync(channelId, text, targetIso, reply, uploads),
+                    TaskScheduler.Default)
+                .Unwrap();
+        }
+    }
+
+    private async Task TranslateThenSendAsync(string channelId, string text, string targetIso,
+        ChatboxReplyRef? reply, IReadOnlyList<ChatboxUpload>? uploads)
+    {
+        var final = text;
+
+        try
+        {
+            var result = await Translator.TranslateTextAsync(text, targetIso).ConfigureAwait(false);
+            if (result.Success && result.Text.Length > 0) final = result.Text;
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Chatbox", "Failed to translate the outgoing message", ex);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _outgoingPending);
+        }
+
+        try
+        {
+            await Service.Framework.RunOnFrameworkThread(() => Send(channelId, final, reply, uploads)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Chatbox", "Failed to send the translated message", ex);
+        }
+    }
+
     public void Send(string channelId, string text, ChatboxReplyRef? reply, IReadOnlyList<ChatboxUpload>? uploads = null)
     {
         if (_disposed) return;
@@ -81,7 +133,9 @@ public sealed partial class ChatboxService
             return;
         }
 
-        foreach (var part in SplitForSending(_emoji.ToGame(text, Config.RelayEmotesAsUrls)))
+        var reserve = useReply && !IsConversationId(channel.Id) ? FormatGameReply(reply!, string.Empty).Length : 0;
+
+        foreach (var part in SplitForSending(_emoji.ToGame(text, Config.RelayEmotesAsUrls), reserve))
         {
             SendToGame(channel, part, useReply ? reply : null);
             useReply = false;
@@ -96,9 +150,9 @@ public sealed partial class ChatboxService
         _ = _chat.SendCommandAsync(command);
     }
 
-    private List<string> SplitForSending(string text)
+    private List<string> SplitForSending(string text, int firstReserve = 0)
     {
-        const int limit = ChatboxConfig.MaxMessageLength;
+        var limit = ChatboxConfig.MaxMessageLength - firstReserve;
 
         if (text.Length <= limit) return new List<string> { text };
 
@@ -108,10 +162,10 @@ public sealed partial class ChatboxService
         var parts = new List<string>();
         var remaining = text;
 
-        while (remaining.Length > limit)
+        for (var max = limit; remaining.Length > max; max = ChatboxConfig.MaxMessageLength)
         {
-            var take = remaining.LastIndexOfAny(new[] { ' ', '\n' }, limit - 1);
-            if (take < limit / 2) take = limit;
+            var take = remaining.LastIndexOfAny(new[] { ' ', '\n' }, max - 1);
+            if (take < max / 2) take = max;
 
             var part = remaining[..take].Trim();
             if (part.Length != 0) parts.Add(part);

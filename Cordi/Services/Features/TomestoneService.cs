@@ -76,14 +76,6 @@ public class TomestoneService : IDisposable
         _httpClient.DefaultRequestHeaders.Add("Accept", "application/json, text/plain, */*");
     }
 
-    public Task InitializeAsync()
-    {
-        Log.Info(LogSource, "TomestoneService initialized (using JSON API for gear levels).");
-        return Task.CompletedTask;
-    }
-
-
-
     public static string Slug(Player player) =>
         player.Name.ToLowerInvariant().Replace(" ", "-").Replace("'", string.Empty);
 
@@ -146,7 +138,7 @@ public class TomestoneService : IDisposable
 
         try
         {
-            var response = await _httpClient.GetAsync(url);
+            using var response = await _httpClient.GetAsync(url);
 
             Log.Info(LogSource, $"Response: {response.StatusCode} for {name}@{world}");
 
@@ -245,6 +237,9 @@ public class TomestoneService : IDisposable
         var league = "all";
         var zone = "aac-heavyweight-savage";
 
+        if (string.IsNullOrEmpty(lodestoneId))
+            return new RaidActivity(Array.Empty<RaidEncounter>());
+
         if (_raidActivityCache.TryGet(key, out var cachedActivity))
         {
             Log.Debug(LogSource, $"Using cached raid activity for {name}@{world}");
@@ -265,7 +260,7 @@ public class TomestoneService : IDisposable
 
                 Log.Debug(LogSource, $"Fetching raid activity page {currentPage} for {name}@{world}: {url}");
 
-                var response = await _httpClient.GetAsync(url);
+                using var response = await _httpClient.GetAsync(url);
 
                 if (!response.IsSuccessStatusCode)
                 {

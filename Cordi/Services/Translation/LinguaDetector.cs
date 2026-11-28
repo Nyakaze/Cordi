@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Game.Text;
 using Lingua;
@@ -76,6 +77,8 @@ public sealed class LinguaDetector
     private readonly HttpClient _http;
     private readonly string _modelsDirectory;
     private readonly object _buildGate = new();
+    private readonly SemaphoreSlim _rebuildGate = new(1, 1);
+    private long _rebuildGeneration;
     private readonly Dictionary<XivChatType, (int Tick, string? Iso)> _channelCache = new();
 
     private volatile LinguaEngine? _engine;
@@ -175,6 +178,24 @@ public sealed class LinguaDetector
     {
         if (_disposed) return;
 
+        var generation = Interlocked.Increment(ref _rebuildGeneration);
+        await _rebuildGate.WaitAsync().ConfigureAwait(false);
+
+        try
+        {
+            if (generation == Volatile.Read(ref _rebuildGeneration))
+                await RebuildCoreAsync(requestedIsos).ConfigureAwait(false);
+        }
+        finally
+        {
+            _rebuildGate.Release();
+        }
+    }
+
+    private async Task RebuildCoreAsync(IEnumerable<string> requestedIsos)
+    {
+        if (_disposed) return;
+
         try
         {
             var isos = new HashSet<string>(ShippedIsos, StringComparer.OrdinalIgnoreCase);
@@ -224,11 +245,11 @@ public sealed class LinguaDetector
         }
     }
 
-    private bool HasModel(string iso)
+    internal bool HasModel(string iso)
     {
         var directory = Path.Combine(_modelsDirectory, iso);
 
-        return Directory.Exists(directory) && Directory.EnumerateFiles(directory).Any();
+        return NgramFiles.All(file => File.Exists(Path.Combine(directory, file)));
     }
 
     private async Task DownloadMissingModelsAsync(IEnumerable<string> isos)

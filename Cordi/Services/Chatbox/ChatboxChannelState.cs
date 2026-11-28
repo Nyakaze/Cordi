@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Cordi.Configuration;
 using Dalamud.Game.Text;
 
@@ -9,8 +10,10 @@ namespace Cordi.Services.Chatbox;
 public sealed class ChatboxChannelState
 {
     private readonly List<ChatboxMessage> _messages = new();
+    private long _version;
     private readonly object _gate = new();
     private readonly HashSet<string> _authors = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxTrackedAuthors = 2000;
     private readonly HashSet<long> _crossRead = new();
 
     private string[]? _authorCache;
@@ -57,6 +60,7 @@ public sealed class ChatboxChannelState
         lock (_gate)
         {
             _messages.InsertRange(0, older);
+            _version++;
 
             foreach (var message in older)
                 TrackAuthor(message);
@@ -72,6 +76,7 @@ public sealed class ChatboxChannelState
             if (_messages.Count <= cap) return false;
 
             _messages.RemoveRange(0, _messages.Count - cap);
+            _version++;
             return true;
         }
     }
@@ -82,6 +87,11 @@ public sealed class ChatboxChannelState
         if (!_authors.Add(message.AuthorName)) return;
 
         _authorCache = null;
+        if (_authors.Count <= MaxTrackedAuthors) return;
+
+        _authors.Clear();
+        foreach (var kept in _messages)
+            if (!string.IsNullOrWhiteSpace(kept.AuthorName)) _authors.Add(kept.AuthorName);
     }
 
     public void Append(ChatboxMessage message, int cap, bool markUnread)
@@ -89,6 +99,7 @@ public sealed class ChatboxChannelState
         lock (_gate)
         {
             _messages.Add(message);
+            _version++;
             TrackAuthor(message);
 
             if (cap > 0 && _messages.Count > cap)
@@ -186,14 +197,6 @@ public sealed class ChatboxChannelState
         }
     }
 
-    public void SetDivider(long seq)
-    {
-        lock (_gate)
-        {
-            if (DividerSeq == 0) DividerSeq = seq;
-        }
-    }
-
     public long BeginViewing()
     {
         lock (_gate)
@@ -217,6 +220,7 @@ public sealed class ChatboxChannelState
             _authorCache = null;
             _crossRead.Clear();
             _messages.AddRange(history);
+            _version++;
 
             UnreadCount = 0;
             MentionCount = 0;
@@ -246,12 +250,17 @@ public sealed class ChatboxChannelState
             return _messages.ToArray();
     }
 
-    public void SnapshotInto(List<ChatboxMessage> buffer)
+    public long Version => Interlocked.Read(ref _version);
+
+    public long SnapshotInto(List<ChatboxMessage> buffer)
     {
         buffer.Clear();
 
         lock (_gate)
+        {
             buffer.AddRange(_messages);
+            return _version;
+        }
     }
 
     public ChatboxMessage? FindBySeq(long seq)
@@ -280,6 +289,7 @@ public sealed class ChatboxChannelState
         lock (_gate)
         {
             _messages.Clear();
+            _version++;
             _authors.Clear();
             _authorCache = null;
             _crossRead.Clear();

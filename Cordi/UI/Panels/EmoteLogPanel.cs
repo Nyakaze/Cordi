@@ -59,8 +59,8 @@ public class EmoteLogPanel
 
         float rowHeight = MathF.Max(ImGui.GetTextLineHeight() + style.FramePadding.Y * 2, replySize.Y);
 
-        using var headerHovered = ImRaii.PushColor(ImGuiCol.HeaderHovered, new Vector4(0f, 0f, 0f, 0f));
-        using var headerActive = ImRaii.PushColor(ImGuiCol.HeaderActive, new Vector4(0f, 0f, 0f, 0f));
+        using var headerHovered = ImRaii.PushColor(ImGuiCol.HeaderHovered, UiTheme.Transparent);
+        using var headerActive = ImRaii.PushColor(ImGuiCol.HeaderActive, UiTheme.Transparent);
 
         float top = ImGui.GetCursorScreenPos().Y;
         ImGui.Selectable($"##emote_{index}", false, ImGuiSelectableFlags.None, new Vector2(0, rowHeight + (second.Count > 0 ? ImGui.GetTextLineHeight() : 0f)));

@@ -164,8 +164,8 @@ public sealed partial class ChatboxService
             if (caption.Length > 0 && !joined)
             {
                 var useReply = reply;
-
-                foreach (var part in SplitForSending(_emoji.ToGame(text, Config.RelayEmotesAsUrls)))
+                var reserve = reply != null && !IsConversationId(channel.Id) ? FormatGameReply(reply, string.Empty).Length : 0;
+                foreach (var part in SplitForSending(_emoji.ToGame(text, Config.RelayEmotesAsUrls), reserve))
                 {
                     SendToGame(channel, part, useReply);
                     useReply = null;

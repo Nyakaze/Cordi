@@ -99,7 +99,7 @@ public partial class ChatsTab
                         newId =>
                         {
                             plugin.Config.Discord.DefaultChannelId = newId;
-                            plugin.Config.Save();
+                            plugin.Config.RequestSave();
                         },
                         defaultLabel: "Select a Channel...",
                         showLabel: false,
@@ -110,7 +110,7 @@ public partial class ChatsTab
                     if (theme.TextInput("##dsc-default-channel-id", pos, width, ref defaultChannelId, 32))
                     {
                         plugin.Config.Discord.DefaultChannelId = defaultChannelId;
-                        plugin.Config.Save();
+                        plugin.Config.RequestSave();
                     }
                 }
             },
@@ -150,7 +150,7 @@ public partial class ChatsTab
                     return;
 
                 mapping.EnableAdvertisementFilter = value;
-                plugin.Config.Save();
+                plugin.Config.RequestSave();
             },
             toggleEnabled: hasChannel,
             toggleTooltip: "Filter advertisements for this chat type",
@@ -218,13 +218,13 @@ public partial class ChatsTab
         if (!clicked) return;
 
         mapping.TranslateEmoji = !mapping.TranslateEmoji;
-        plugin.Config.Save();
+        plugin.Config.RequestSave();
     }
 
     private void ApplyMapping(XivChatType chatType, string newId)
     {
         plugin.Config.Chat.SetMapping(chatType, newId);
-        plugin.Config.Save();
+        plugin.Config.RequestSave();
     }
 
     private void DrawLinkshellCards(IReadOnlyList<DiscordChannel>? textChannels, IReadOnlyList<DiscordChannel>? forumChannels)
@@ -322,7 +322,7 @@ public partial class ChatsTab
                     onToggle: value =>
                     {
                         plugin.Config.Chat.EnableTellNotification = value;
-                        plugin.Config.Save();
+                        plugin.Config.RequestSave();
                     },
                     rowWidth: innerWidth);
 
@@ -343,7 +343,7 @@ public partial class ChatsTab
                         newId =>
                         {
                             plugin.Config.Chat.TellNotificationChannelId = newId;
-                            plugin.Config.Save();
+                            plugin.Config.RequestSave();
                         },
                         defaultLabel: "Select a Channel...",
                         showLabel: false,
@@ -363,7 +363,7 @@ public partial class ChatsTab
                         if (theme.NumberInput("##tell-cooldown", pos, width, ref cooldown, 0))
                         {
                             plugin.Config.Chat.TellNotificationCooldownSeconds = cooldown;
-                            plugin.Config.Save();
+                            plugin.Config.RequestSave();
                         }
                     },
                     rowWidth: innerWidth);

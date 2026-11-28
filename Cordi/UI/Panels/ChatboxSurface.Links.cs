@@ -439,11 +439,15 @@ public sealed partial class ChatboxSurface
         var quest = payload.Quest.ValueNullable;
         if (quest == null) return;
 
-        AgentQuestJournal.Instance()->OpenForQuest(payload.Quest.RowId & 0xFFFF, 1);
+        var journal = AgentQuestJournal.Instance();
+        if (journal != null) journal->OpenForQuest(payload.Quest.RowId & 0xFFFF, 1);
     }
 
-    private static unsafe void OpenPartyFinderListing(uint listingId) =>
-        AgentLookingForGroup.Instance()->OpenListing(listingId);
+    private static unsafe void OpenPartyFinderListing(uint listingId)
+    {
+        var lfg = AgentLookingForGroup.Instance();
+        if (lfg != null) lfg->OpenListing(listingId);
+    }
 
     private static unsafe void OpenPartyFinder()
     {
@@ -453,21 +457,36 @@ public sealed partial class ChatboxSurface
         lfg->Show();
     }
 
-    private static unsafe void OpenAchievement(uint achievementId) =>
-        AgentAchievement.Instance()->OpenById(achievementId);
+    private static unsafe void OpenAchievement(uint achievementId)
+    {
+        var agent = AgentAchievement.Instance();
+        if (agent != null) agent->OpenById(achievementId);
+    }
 
     private static unsafe void TryOnItem(uint itemId) =>
         AgentTryon.TryOn(0xFF, itemId, 0);
 
-    private static unsafe void CompareItem(uint itemId) =>
-        AgentItemComp.Instance()->CompareItem(0x4D, itemId, 0, 0);
+    private static unsafe void CompareItem(uint itemId)
+    {
+        var agent = AgentItemComp.Instance();
+        if (agent != null) agent->CompareItem(0x4D, itemId, 0, 0);
+    }
 
-    private static unsafe void SearchRecipesUsingItem(uint itemId) =>
-        AgentRecipeProductList.Instance()->SearchForRecipesUsingItem(itemId);
+    private static unsafe void SearchRecipesUsingItem(uint itemId)
+    {
+        var agent = AgentRecipeProductList.Instance();
+        if (agent != null) agent->SearchForRecipesUsingItem(itemId);
+    }
 
-    private static unsafe void SearchForItem(uint itemId) =>
-        ItemFinderModule.Instance()->SearchForItem(itemId);
+    private static unsafe void SearchForItem(uint itemId)
+    {
+        var module = ItemFinderModule.Instance();
+        if (module != null) module->SearchForItem(itemId);
+    }
 
-    private static unsafe void LinkItem(uint itemId) =>
-        AgentChatLog.Instance()->LinkItem(itemId);
+    private static unsafe void LinkItem(uint itemId)
+    {
+        var agent = AgentChatLog.Instance();
+        if (agent != null) agent->LinkItem(itemId);
+    }
 }

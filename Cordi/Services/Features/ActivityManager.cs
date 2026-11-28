@@ -194,7 +194,7 @@ namespace Cordi.Services
 
             if (player is null)
             {
-                Log.Warning(LogSource, "cachedLocalPlayer is null — cannot set title. Is the player logged in?", mute: quiet);
+                Log.Warning(LogSource, "No local player, cannot set the title. Is the player logged in?", mute: quiet);
                 return;
             }
 

@@ -390,7 +390,7 @@ public sealed class ChatboxContentParser
     }
 
     private static readonly Regex MarkdownEmoteRegex = new(
-        @"^\[([^\]]+)\]\(https?://(?:cdn|media)\.discord(?:app)?\.(?:com|net)/emojis/(\d+)\.([A-Za-z0-9]+)(?:\?[^)]*)?\)",
+        @"\G\[([^\]]+)\]\(https?://(?:cdn|media)\.discord(?:app)?\.(?:com|net)/emojis/(\d+)\.([A-Za-z0-9]+)(?:\?[^)]*)?\)",
         RegexOptions.Compiled);
 
     private static bool TryReadMarkdownEmote(string content, int index, out int consumed, out string label, out string imageUrl)
@@ -399,8 +399,7 @@ public sealed class ChatboxContentParser
         label = string.Empty;
         imageUrl = string.Empty;
 
-        var slice = content.Substring(index);
-        var match = MarkdownEmoteRegex.Match(slice);
+        var match = MarkdownEmoteRegex.Match(content, index);
         if (!match.Success) return false;
 
         consumed = match.Length;
@@ -425,6 +424,8 @@ public sealed class ChatboxContentParser
 
     private static readonly Dictionary<string, uint> _itemNameCache = new(StringComparer.OrdinalIgnoreCase);
     private static bool _itemCacheInitialized;
+
+    public static void WarmItemNames() => FindItemIdByName("\u0001");
 
     public static uint FindItemIdByName(string name)
     {

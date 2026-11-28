@@ -18,7 +18,6 @@ public sealed partial class ChatboxService : IDisposable
     private readonly Configuration.Configuration _config;
     private readonly ChatboxConversationStore _conversationStore;
     private readonly CordiLogService _log;
-    private static CordiLogService Log => CordiPlugin.Plugin.LogService;
     private readonly Discord.Connection.DiscordConnection _connection;
     private readonly Discord.Projections.DiscordChannelProjection _discordChannels;
     private readonly Discord.AdvertisementFilterService _adFilter;
@@ -167,7 +166,6 @@ public sealed partial class ChatboxService : IDisposable
 
     private readonly HashSet<string> _viewedChannels = new(StringComparer.Ordinal);
 
-    public event Action<ChatboxMessage>? MessageAdded;
 
     private ChatboxChannelState[] _orderedChannels = Array.Empty<ChatboxChannelState>();
     private volatile bool _channelsDirty = true;

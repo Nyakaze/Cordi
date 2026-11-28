@@ -1,36 +1,28 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using System.Reflection;
+using Cordi.Domain;
 using Cordi.Services;
+using Cordi.Services.Discord.Presence;
+using Cordi.Services.Features;
 using Dalamud.Plugin.Services;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Cordi.Core.Scheduling;
 
-public class FrameworkScheduler : IDisposable
+public class FrameworkScheduler(
+    CordiLogService log,
+    CordiPlugin plugin,
+    LocalPlayerProvider localPlayer,
+    DiscordPresenceWatcher presence,
+    ActivityManager activity,
+    PartyService party,
+    PeeperService peeper) : IDisposable
 {
-    private readonly CordiLogService Log;
-    private readonly List<TickEntry> _entries;
-    private bool _bound;
-    private bool _disposed;
-
     private const string LogSource = "FrameworkScheduler";
 
-    private sealed class TickEntry
-    {
-        public IFrameworkTickHandler Handler { get; init; } = null!;
-        public FrameworkTickAttribute Meta { get; init; } = null!;
-        public Stopwatch Sw { get; } = Stopwatch.StartNew();
-    }
-
-    public FrameworkScheduler(IServiceProvider services, CordiLogService log)
-    {
-        Log = log;
-        _entries = DiscoverHandlers(services);
-        Log.Info(LogSource, $"Registered {_entries.Count} tick handler(s)");
-    }
+    private readonly Stopwatch _partyClock = Stopwatch.StartNew();
+    private readonly Stopwatch _peeperClock = Stopwatch.StartNew();
+    private bool _bound;
+    private bool _disposed;
 
     public void Bind()
     {
@@ -39,44 +31,43 @@ public class FrameworkScheduler : IDisposable
         _bound = true;
     }
 
-    public IReadOnlyList<string> HandlerNames =>
-        _entries.Select(e => e.Handler.GetType().Name).ToList();
-
     private void OnUpdate(IFramework framework)
     {
         if (_disposed) return;
 
-        foreach (var entry in _entries)
+        Run("Activity", () =>
         {
-            if (entry.Meta.RequiresLogin && !Service.ClientState.IsLoggedIn) continue;
-            if (entry.Meta.IntervalSeconds > 0
-                && entry.Sw.Elapsed.TotalSeconds < entry.Meta.IntervalSeconds) continue;
+            presence.Sync();
+            activity.OnFrameworkUpdate(framework);
+        });
+        Run("LocalPlayer", () => localPlayer.Tick(framework));
 
-            entry.Sw.Restart();
-            try
-            {
-                entry.Handler.Tick(framework);
-            }
-            catch (Exception ex)
-            {
-                Log.Error(LogSource, $"{entry.Handler.GetType().Name} threw", ex);
-            }
+        if (Service.ClientState.IsLoggedIn)
+        {
+            if (Due(_partyClock, PartyService.TickIntervalSeconds)) Run("Party", () => party.OnFrameworkUpdate(framework));
+            if (Due(_peeperClock, PeeperService.TickIntervalSeconds)) Run("Peeper", () => peeper.OnFrameworkUpdate(framework));
         }
+
+        Run("Plugin", () => plugin.OnFrameworkUpdate(framework));
     }
 
-    private static List<TickEntry> DiscoverHandlers(IServiceProvider services)
+    private static bool Due(Stopwatch clock, double intervalSeconds)
     {
-        return Assembly.GetExecutingAssembly().GetTypes()
-            .Where(t => !t.IsAbstract
-                     && !t.IsInterface
-                     && typeof(IFrameworkTickHandler).IsAssignableFrom(t)
-                     && t.GetCustomAttribute<FrameworkTickAttribute>() != null)
-            .Select(t => new TickEntry
-            {
-                Handler = (IFrameworkTickHandler)ActivatorUtilities.CreateInstance(services, t),
-                Meta = t.GetCustomAttribute<FrameworkTickAttribute>()!,
-            })
-            .ToList();
+        if (clock.Elapsed.TotalSeconds < intervalSeconds) return false;
+        clock.Restart();
+        return true;
+    }
+
+    private void Run(string name, Action tick)
+    {
+        try
+        {
+            tick();
+        }
+        catch (Exception ex)
+        {
+            log.Error(LogSource, $"{name} tick threw", ex);
+        }
     }
 
     public void Dispose()

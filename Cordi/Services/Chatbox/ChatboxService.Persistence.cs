@@ -164,7 +164,7 @@ public sealed partial class ChatboxService
         catch (Exception ex)
         {
             message.SourcePayload = null;
-            Log.Debug("Chatbox", $"Failed to restore SeString for seq {message.Seq}: {ex.Message}");
+            Cordi.Core.CordiPlugin.Plugin.LogService.Debug("Chatbox", $"Failed to restore SeString for seq {message.Seq}: {ex.Message}");
         }
 
         return message.Source;

@@ -272,7 +272,7 @@ public sealed partial class ConfigWindow
 
     private SidebarFooterState BuildFooterState()
     {
-        bool busy = discord.IsBusy;
+        bool busy = connection.IsBusy;
         bool connected = connection.IsConnected;
 
         return new SidebarFooterState
@@ -286,16 +286,8 @@ public sealed partial class ConfigWindow
         };
     }
 
-    private void ToggleBot()
-    {
-        if (discord.IsBusy)
-            return;
-
-        if (connection.IsConnected)
-            _ = discord.Stop();
-        else
-            _ = discord.Start();
-    }
+    private void ToggleBot() =>
+        Cordi.Core.CordiPlugin.Plugin.LogService.FireAndForget(connection.ToggleAsync(), "Discord", "Starting or stopping the bot failed");
 
     private void OpenUrl(string url)
     {

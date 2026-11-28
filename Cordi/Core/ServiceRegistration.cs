@@ -2,7 +2,6 @@ using System;
 using Cordi.Core.Caching;
 using Cordi.Core.Scheduling;
 using Cordi.Domain;
-using Cordi.Packets.Factory;
 using Cordi.Packets.Handler.Chat;
 using Cordi.Services;
 using Cordi.Services.Activity;
@@ -60,7 +59,7 @@ internal static class ServiceRegistration
         services.AddSingleton(config);
         services.AddSingleton(windowSystem);
 
-        services.AddSingleton<CordiLogService>();
+        services.AddSingleton(plugin.LogService ?? new CordiLogService());
         services.AddSingleton<ICacheRegistry, CacheRegistry>();
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CharacterStore>(sp, configDirectory));
         services.AddSingleton<PlayerRegistry>();
@@ -69,7 +68,7 @@ internal static class ServiceRegistration
         services.AddSingleton<ScreenshotService>();
         services.AddSingleton(sp => new HonorificBridge(pluginInterface, sp.GetRequiredService<CordiLogService>()));
 
-        services.AddSingleton(_ => new ChatMessenger(chatGui, framework, clientState, commandManager)
+        services.AddSingleton(_ => new ChatMessenger(chatGui, framework, clientState)
         {
             MinInterval = TimeSpan.FromSeconds(1.2),
         });
@@ -86,7 +85,6 @@ internal static class ServiceRegistration
         services.AddSingleton(sp => new DiscordSendQueue(sp.GetRequiredService<CordiLogService>()));
         services.AddSingleton<DiscordSender>();
         services.AddSingleton<DiscordMessageRouter>();
-        services.AddSingleton<DiscordHandler>();
         services.AddSingleton<DiscordEventPump>();
         services.AddSingleton<DiscordPresenceWatcher>();
         services.AddSingleton<DiscordSlashCommandService>();
@@ -118,7 +116,6 @@ internal static class ServiceRegistration
         services.AddSingleton(sp => new Lazy<CombinedWindow>(sp.GetRequiredService<CombinedWindow>));
 
         services.AddSingleton<ConfigWindow>();
-        services.AddSingleton<DiscordWindow>();
         services.AddSingleton<PeeperWindow>();
         services.AddSingleton<EmoteLogWindow>();
         services.AddSingleton<CombinedWindow>();
@@ -128,7 +125,6 @@ internal static class ServiceRegistration
         services.AddSingleton<FrameworkScheduler>();
         services.AddSingleton(_ => new CordiCommandManager<CordiPlugin>(plugin, commandManager));
 
-        services.AddSingleton<IChatHandlerFactory, AttributeChatHandlerFactory>();
         services.AddSingleton<ChatRouter>();
 
         return services;

@@ -1,31 +1,20 @@
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
-using Cordi.Packets.Attributes;
-using Cordi.Services.Discord;
 using Cordi.Core;
 using Cordi.Domain;
+using Cordi.Services.Discord;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
-using Dalamud.Plugin.Services;
 
 namespace Cordi.Packets.Handler.Chat.ChatTypes;
 
-[ChatType(XivChatType.TellOutgoing)]
-public class TellOutgoingPacketHandler : IChatHandler
+public static class TellOutgoingPacketHandler
 {
-    static readonly IPluginLog Logger = Service.Log;
-
-    public XivChatType ChatType => XivChatType.TellOutgoing;
-
-    public async Task<Task> HandleAsync(ChatMessage msg, DiscordHandler discord, CancellationToken ct = default)
+    public static async Task HandleAsync(ChatMessage msg, Cordi.Services.Discord.Send.DiscordSender discord)
     {
-
-
-        string correspondentName = msg.SenderName;
-        string correspondentWorld = msg.SenderWorld;
-
+        var correspondentName = msg.SenderName;
+        var correspondentWorld = msg.SenderWorld;
 
         if (msg.Message.Payloads.FirstOrDefault(x => x.Type == PayloadType.Player) is PlayerPayload playerLink)
         {
@@ -34,24 +23,15 @@ public class TellOutgoingPacketHandler : IChatHandler
         }
         else if (msg.Sender.Payloads.FirstOrDefault(x => x.Type == PayloadType.Player) is PlayerPayload senderLink)
         {
-
             correspondentName = senderLink.PlayerName;
             correspondentWorld = senderLink.World.Value.Name.ExtractText();
         }
 
         var correspondent = $"{correspondentName}@{correspondentWorld}";
-        var localPlayer = CordiPlugin.Plugin.LocalPlayer.Current
-                          ?? Player.FromNameWorld(
-                              CordiPlugin.Plugin.cachedLocalPlayer?.Name.TextValue ?? "Unknown",
-                              CordiPlugin.Plugin.cachedLocalPlayer?.HomeWorld.Value.Name.ExtractText() ?? "Unknown");
+        var localPlayer = (Player?)CordiPlugin.Plugin.LocalPlayer.Current ?? Player.FromNameWorld("Unknown", "Unknown");
 
         TellIncommingPacketHandler.LastTellActivity[correspondent] = System.DateTime.UtcNow;
 
-        await discord.SendMessage(null, msg.Message, localPlayer, ChatType, correspondent);
-
-        return Task.CompletedTask;
-
-
-
+        await discord.SendMessage(null, msg.Message, localPlayer, XivChatType.TellOutgoing, correspondent);
     }
 }

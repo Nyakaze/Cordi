@@ -52,7 +52,8 @@ public sealed class LlmTranslationProvider : ITranslationProvider
     public async Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken token)
     {
         var system = BuildPrompt(request.Context);
-        var user = $"Translate to: {TranslationLanguages.NameOf(request.TargetIso)}\n{request.Text}";
+        var from = !request.SourceChosen || string.IsNullOrEmpty(request.SourceIso) ? string.Empty : $" from {TranslationLanguages.NameOf(request.SourceIso)}";
+        var user = $"Translate{from} to: {TranslationLanguages.NameOf(request.TargetIso)}\n{request.Text}";
 
         var body = JsonSerializer.Serialize(new
         {

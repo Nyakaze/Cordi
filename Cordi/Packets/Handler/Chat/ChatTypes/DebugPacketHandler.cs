@@ -1,7 +1,5 @@
 ﻿using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
-using Cordi.Packets.Attributes;
 using Cordi.Services.Discord;
 using Cordi.Core;
 using Cordi.Domain;
@@ -12,16 +10,13 @@ using Cordi.Configuration;
 
 namespace Cordi.Packets.Handler.Chat.ChatTypes;
 
-[ChatType(XivChatType.Debug)]
-public class DebugPacketHandler : IChatHandler
+public static class DebugPacketHandler
 {
-    public XivChatType ChatType => XivChatType.Debug;
-
-    public async Task<Task> HandleAsync(ChatMessage msg, DiscordHandler discord, CancellationToken ct = default)
+    public static async Task HandleAsync(ChatMessage msg, Cordi.Services.Discord.Send.DiscordSender discord)
     {
         var (label, senderName, content) = ParseDebugMessage(msg.Message.TextValue);
 
-        if (string.IsNullOrEmpty(label)) return Task.CompletedTask;
+        if (string.IsNullOrEmpty(label)) return;
 
         var config = CordiPlugin.Plugin.Config.Chat;
 
@@ -58,18 +53,15 @@ public class DebugPacketHandler : IChatHandler
                 }
             }
         }
-
-        return Task.CompletedTask;
     }
 
-    private (string label, string senderName, string content) ParseDebugMessage(string input)
+    internal static (string label, string senderName, string content) ParseDebugMessage(string input)
     {
-
         int endBracket = input.IndexOf(']');
         int startAngle = input.IndexOf('<');
         int endAngle = input.IndexOf('>');
 
-        if (endBracket == -1 || startAngle == -1 || endAngle == -1)
+        if (endBracket < 1 || startAngle == -1 || endAngle <= startAngle)
             return ("", "", "");
 
         string type = input.Substring(1, endBracket - 1);

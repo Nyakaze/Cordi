@@ -34,12 +34,17 @@ public sealed class DeepLTranslationProvider : ITranslationProvider
         if (target.Length == 0)
             throw new NotSupportedException($"DeepL does not support {TranslationLanguages.NameOf(request.TargetIso)}.");
 
+        var sourceLang = !request.SourceChosen || string.IsNullOrEmpty(request.SourceIso)
+            ? null
+            : TranslationLanguages.DeepLCode(request.SourceIso).Split('-')[0] is { Length: > 0 } code ? code : null;
+
         var body = JsonSerializer.Serialize(new
         {
             text = new[] { request.Text },
             target_lang = target,
+            source_lang = sourceLang,
             context = GameContext,
-        });
+        }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
 
         using var message = new HttpRequestMessage(HttpMethod.Post, _pro() ? ProEndpoint : FreeEndpoint)
         {

@@ -50,12 +50,18 @@ public class LodestoneService : IDisposable
         catch (Exception ex)
         {
             Log.Error(LogSource, "Failed to initialize NetStone", ex);
+            PauseLookups();
         }
         finally
         {
             _initGate.Release();
         }
     }
+
+    private static readonly TimeSpan OutagePause = TimeSpan.FromMinutes(5);
+    private DateTime _pausedUntil;
+
+    private void PauseLookups() => _pausedUntil = DateTime.UtcNow + OutagePause;
 
     public const string FallbackAvatarPrefix = "https://ui-avatars.com/api/";
 
@@ -121,6 +127,7 @@ public class LodestoneService : IDisposable
     private Task<LodestoneCharacter?> FetchAsync(Player player)
     {
         var record = player.Record;
+        if (DateTime.UtcNow < _pausedUntil) return Task.FromResult<LodestoneCharacter?>(null);
         if (record.World.Length == 0 || string.IsNullOrWhiteSpace(record.Name)) return Task.FromResult<LodestoneCharacter?>(null);
         if (record.LodestoneId == null && record.CheckedAt != 0 && !IsStale(record, NotFoundRetry))
             return Task.FromResult<LodestoneCharacter?>(null);
@@ -176,6 +183,7 @@ public class LodestoneService : IDisposable
         catch (Exception ex)
         {
             Log.Log(LogSource, CordiLogLevel.Warning, $"Lodestone lookup failed for {record.FullName}", ex);
+            PauseLookups();
             return null;
         }
     }

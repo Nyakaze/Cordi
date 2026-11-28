@@ -32,6 +32,9 @@ public class LogsTab : ConfigTabBase
     private readonly List<LogRow> _rows = new();
     private readonly List<DropdownItem> _sourceItems = new();
     private long _builtVersion = -1;
+    private long _builtAt;
+    private const long RebuildIntervalMs = 250;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<CordiLogEntry, LogRow> _rowCache = new();
     private string _builtSearch = string.Empty;
     private string _builtSource = AllSources;
     private CordiLogLevel _builtLevel = CordiLogLevel.Debug;
@@ -58,11 +61,11 @@ public class LogsTab : ConfigTabBase
     private void RebuildIfStale(CordiLogService logService)
     {
         var version = logService.Version;
-        if (version == _builtVersion
-            && _builtSearch == _searchText
-            && _builtSource == _selectedSource
-            && _builtLevel == _minLevel)
+        var filtersSame = _builtSearch == _searchText && _builtSource == _selectedSource && _builtLevel == _minLevel;
+        if (filtersSame && (version == _builtVersion || Environment.TickCount64 - _builtAt < RebuildIntervalMs))
             return;
+
+        _builtAt = Environment.TickCount64;
 
         _builtVersion = version;
         _builtSearch = _searchText;
@@ -84,12 +87,12 @@ public class LogsTab : ConfigTabBase
                 && !entry.Source.Contains(_searchText, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            _rows.Add(new LogRow(
-                entry.Level,
-                entry.Timestamp.ToString("HH:mm:ss.fff"),
-                $"[{LevelTag(entry.Level)}]",
-                $"[{entry.Source}]",
-                entry.Message.ReplaceLineEndings(" ")));
+            _rows.Add(_rowCache.GetValue(entry, static e => new LogRow(
+                e.Level,
+                e.Timestamp.ToString("HH:mm:ss.fff"),
+                $"[{LevelTag(e.Level)}]",
+                $"[{e.Source}]",
+                e.Message.ReplaceLineEndings(" "))));
         }
 
         _sourceItems.Clear();
@@ -177,5 +180,5 @@ public class LogsTab : ConfigTabBase
         _ => "???",
     };
 
-    private readonly record struct LogRow(CordiLogLevel LevelValue, string Time, string Level, string Source, string Message);
+    private sealed record LogRow(CordiLogLevel LevelValue, string Time, string Level, string Source, string Message);
 }

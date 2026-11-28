@@ -146,7 +146,7 @@ public sealed partial class ChatboxSurface
         }
 
         Config.LastSendChatType = type;
-        _plugin.Config.Save();
+        _plugin.Config.RequestSave();
         _focusInput = true;
     }
 

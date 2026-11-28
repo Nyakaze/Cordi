@@ -31,7 +31,7 @@ public class EmoteDiscordNotifier
         Configuration.Configuration config,
         CordiLogService log,
         ICacheRegistry caches,
-        DiscordHandler discord,
+        Cordi.Services.Discord.Send.DiscordSender discord,
         DiscordEmbedFactory embeds,
         DiscordConnection connection,
         LodestoneService lodestone,

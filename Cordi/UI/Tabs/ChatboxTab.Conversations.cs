@@ -13,6 +13,7 @@ public partial class ChatboxTab
     public void DrawConversations()
     {
         ConsumeScroll();
+        DrawConfirm();
 
         Layout.Draw(
             "Conversations",

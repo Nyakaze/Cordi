@@ -96,7 +96,7 @@ public partial class ChatsTab
                             return;
 
                         config.ScoreThreshold = threshold;
-                        plugin.Config.Save();
+                        plugin.Config.RequestSave();
                     },
                     rowWidth: innerWidth);
 
@@ -183,7 +183,7 @@ public partial class ChatsTab
                 if (removeAt >= 0)
                 {
                     config.Patterns.RemoveAt(removeAt);
-                    plugin.Config.Save();
+                    plugin.Config.RequestSave();
                 }
 
                 theme.SpacerY(0.5f);
@@ -226,7 +226,7 @@ public partial class ChatsTab
             key =>
             {
                 pattern.Kind = Enum.Parse<FilterPatternKind>(key);
-                plugin.Config.Save();
+                plugin.Config.RequestSave();
             },
             width: kindWidth);
 
@@ -239,7 +239,7 @@ public partial class ChatsTab
             key =>
             {
                 pattern.Weight = Enum.Parse<FilterPatternWeight>(key);
-                plugin.Config.Save();
+                plugin.Config.RequestSave();
             },
             width: weightWidth);
 
@@ -249,7 +249,7 @@ public partial class ChatsTab
         pattern.Value = value;
 
         if (ImGui.IsItemDeactivatedAfterEdit())
-            plugin.Config.Save();
+            plugin.Config.RequestSave();
 
         if (!validRegex)
         {
@@ -329,7 +329,7 @@ public partial class ChatsTab
             return;
 
         newPatternValue = string.Empty;
-        plugin.Config.Save();
+        plugin.Config.RequestSave();
     }
 
     private void DrawWhitelistPanel(AdvertisementFilterConfig config)
@@ -351,7 +351,7 @@ public partial class ChatsTab
                 if (removeAt >= 0)
                 {
                     config.Whitelist.RemoveAt(removeAt);
-                    plugin.Config.Save();
+                    plugin.Config.RequestSave();
                 }
 
                 theme.SpacerY(0.5f);
@@ -374,7 +374,7 @@ public partial class ChatsTab
         config.Whitelist[index] = value;
 
         if (ImGui.IsItemDeactivatedAfterEdit())
-            plugin.Config.Save();
+            plugin.Config.RequestSave();
 
         bool remove = theme.DeleteAction(
             $"ad-whitelist-del-{index}",
@@ -408,7 +408,7 @@ public partial class ChatsTab
             && config.AddWhitelist(newWhitelistValue))
         {
             newWhitelistValue = string.Empty;
-            plugin.Config.Save();
+            plugin.Config.RequestSave();
         }
 
         ImGui.SetCursorScreenPos(pos);

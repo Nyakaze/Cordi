@@ -9,7 +9,7 @@ using Crovus.Events;
 
 namespace Cordi.Services.Discord.Dispatch;
 
-public sealed class DiscordEventPump : IDisposable
+public sealed class DiscordEventPump
 {
     private const string LogSource = "DiscordDispatcher";
 
@@ -20,7 +20,6 @@ public sealed class DiscordEventPump : IDisposable
     private readonly Cache<ulong, DateTime> _processedMessages;
 
     private bool _bound;
-    private bool _disposed;
 
     public DiscordEventPump(
         IServiceProvider services,
@@ -41,8 +40,6 @@ public sealed class DiscordEventPump : IDisposable
             $"Registered {_registry.ReactionHandlerNames.Count} reaction handler(s), " +
             $"{_registry.MessageHandlerNames.Count} message handler(s)");
     }
-
-    public DiscordHandlerRegistry Registry => _registry;
 
     public IReadOnlyList<string> MessageHandlerNames => _registry.MessageHandlerNames;
 
@@ -96,11 +93,5 @@ public sealed class DiscordEventPump : IDisposable
                 Log.Error(LogSource, $"{handler.GetType().Name} threw: {ex.GetType().Name}: {ex.Message}");
             }
         }
-    }
-
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
     }
 }

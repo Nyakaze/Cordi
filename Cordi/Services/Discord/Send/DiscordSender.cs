@@ -147,23 +147,32 @@ public sealed class DiscordSender
         }
     }
 
-    public async Task SendMessage(ulong? channelId, string content, Player sender,
+    public Task SendMessage(ulong? channelId, string content, Player sender,
         XivChatType chatType = XivChatType.None, string? correspondentName = null)
     {
-        if (_connection.Context is not { } context) return;
+        if (_connection.Context is not { } context) return Task.CompletedTask;
 
         if (ConsumePostedLinks(content))
         {
             Log.Debug(LogSource, $"Skipped [{chatType}] echo, its files are already on Discord");
-            return;
+            return Task.CompletedTask;
         }
 
         if ((channelId ?? ResolveMappedChannel(chatType)) is not { } targetId)
         {
             Log.Info(LogSource, $"No Discord channel mapped for [{chatType}]");
-            return;
+            return Task.CompletedTask;
         }
 
+        var avatar = _lodestone.GetAvatarUrlAsync(sender);
+
+        return _queue.RunAsync($"[{chatType}] {sender.FullName}", "chat",
+            () => SendNowAsync(context, targetId, content, sender, chatType, correspondentName, avatar), maxAttempts: 1);
+    }
+
+    private async Task SendNowAsync(ICrovusContext context, ulong targetId, string content, Player sender,
+        XivChatType chatType, string? correspondentName, Task<string?> avatar)
+    {
         try
         {
             var channel = await FindChannelAsync(context, targetId);
@@ -180,7 +189,7 @@ public sealed class DiscordSender
                 return;
             }
 
-            var finalAvatarUrl = NormalizeAvatar(await _lodestone.GetAvatarUrlAsync(sender));
+            var finalAvatarUrl = NormalizeAvatar(await avatar);
 
             var mapping = _config.Chat.Mappings.FirstOrDefault(m => m.GameChatType == chatType);
             var channelFilterEnabled = mapping?.EnableAdvertisementFilter ?? true;
@@ -193,7 +202,7 @@ public sealed class DiscordSender
 
             Log.Debug(LogSource, $"Sent [{chatType}] {sender.FullName}: {sanitized}");
 
-            _adFilter.AddMessageToBuffer(sender, sanitized, sentMessageId, channelFilterEnabled);
+            _adFilter.AddMessageToBuffer(sender, sanitized, sentMessageId, channelFilterEnabled, targetId);
 
             _config.Stats.IncrementTotal();
             if (chatType != XivChatType.None) _config.Stats.IncrementChatType(chatType);

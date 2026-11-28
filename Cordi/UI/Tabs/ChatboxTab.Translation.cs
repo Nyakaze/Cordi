@@ -158,7 +158,7 @@ public partial class ChatboxTab
                         "translation-deepl-key", FontAwesomeIcon.Key,
                         "DeepL API Key", "Free and Pro keys both work. Stored in your Cordi config.",
                         innerWidth, () => Tcfg.DeepLApiKey, v => Tcfg.DeepLApiKey = v.Trim(),
-                        maxLength: 128, hint: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx");
+                        maxLength: 128, hint: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx", secret: true);
 
                     DrawToggleRow(
                         "translation-deepl-pro", FontAwesomeIcon.Crown,
@@ -177,7 +177,7 @@ public partial class ChatboxTab
                         "translation-llm-key", FontAwesomeIcon.Key,
                         "API Key", "Sent as a bearer token.",
                         innerWidth, () => Tcfg.LlmApiKey, v => Tcfg.LlmApiKey = v.Trim(),
-                        maxLength: 256, hint: "sk-...");
+                        maxLength: 256, hint: "sk-...", secret: true);
 
                     DrawTextRow(
                         "translation-llm-model", FontAwesomeIcon.Robot,
@@ -307,7 +307,7 @@ public partial class ChatboxTab
             Chips.Draw(
                 selecting ? "translation-source-langs" : "translation-known-langs",
                 innerWidth,
-                BuildLanguageGroups(),
+                LanguageGroups,
                 key => list.Contains(key, StringComparer.OrdinalIgnoreCase),
                 key => ToggleLanguage(list, key),
                 (keys, enabled) => SetLanguages(list, keys, enabled),
@@ -335,7 +335,7 @@ public partial class ChatboxTab
                 theme.OptionPicker(
                     $"{id}-picker",
                     TranslationLanguages.Normalize(get()),
-                    LanguageOptions(),
+                    LanguageOptionList,
                     value =>
                     {
                         set(value);
@@ -345,6 +345,9 @@ public partial class ChatboxTab
                     width);
             },
             rowWidth: rowWidth);
+
+    private static readonly IReadOnlyList<DropdownItem> LanguageOptionList = LanguageOptions();
+    private static readonly List<ChipSelectorGroup> LanguageGroups = BuildLanguageGroups();
 
     private static IReadOnlyList<DropdownItem> LanguageOptions() =>
         TranslationLanguages.All
@@ -540,16 +543,6 @@ public partial class ChatboxTab
                 "translation-cache-size", FontAwesomeIcon.Archive,
                 "Cache Size", "How many translations are kept before the oldest are dropped.",
                 innerWidth, 50, 2000, () => Tcfg.CacheSize, v => Tcfg.CacheSize = v, " entries");
-
-            DrawIntSliderRow(
-                "translation-parallel", FontAwesomeIcon.Random,
-                "Parallel Requests", "Takes effect after a restart.",
-                innerWidth, 1, 8, () => Tcfg.MaxParallelRequests, v => Tcfg.MaxParallelRequests = v);
-
-            DrawIntSliderRow(
-                "translation-timeout", FontAwesomeIcon.Clock,
-                "Request Timeout", "Takes effect after a restart.",
-                innerWidth, 5, 60, () => Tcfg.RequestTimeoutSeconds, v => Tcfg.RequestTimeoutSeconds = v, "s");
 
             DrawInfoRow(
                 "translation-stats", FontAwesomeIcon.ChartBar,

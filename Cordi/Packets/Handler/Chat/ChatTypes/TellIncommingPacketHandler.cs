@@ -1,7 +1,5 @@
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
-using Cordi.Packets.Attributes;
 using Cordi.Services.Discord;
 using Cordi.Core;
 using Cordi.Domain;
@@ -11,14 +9,11 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 
 namespace Cordi.Packets.Handler.Chat.ChatTypes;
 
-[ChatType(XivChatType.TellIncoming)]
-public class TellIncommingPacketHandler : IChatHandler
+public static class TellIncommingPacketHandler
 {
-    internal static System.Collections.Generic.Dictionary<string, System.DateTime> LastTellActivity = new();
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.DateTime> LastTellActivity = new();
 
-    public XivChatType ChatType => XivChatType.TellIncoming;
-
-    public async Task<Task> HandleAsync(ChatMessage msg, DiscordHandler discord, CancellationToken ct = default)
+    public static async Task HandleAsync(ChatMessage msg, Cordi.Services.Discord.Send.DiscordSender discord)
     {
         string? correspondent = null;
         PlayerPayload? playerLink = null;
@@ -30,10 +25,6 @@ public class TellIncommingPacketHandler : IChatHandler
         }
         else
         {
-            if (msg.Sender.TextValue.EndsWith(CordiPlugin.Plugin.cachedLocalPlayer.Name.TextValue))
-            {
-                CordiPlugin.Plugin.LogService.Info("Tell", $"hm? {CordiPlugin.Plugin.cachedLocalPlayer.Name} {msg.Message}");
-            }
             playerLink = msg.Message.Payloads.FirstOrDefault(x => x.Type == PayloadType.Player) as PlayerPayload;
 
             if (playerLink != null)
@@ -47,18 +38,12 @@ public class TellIncommingPacketHandler : IChatHandler
             var sender = Player.FromNameWorld(playerLink.PlayerName ?? string.Empty,
                 playerLink.World.Value.Name.ExtractText());
 
-            await discord.SendMessage(null, msg.Message, sender, ChatType, correspondent);
-
             var now = System.DateTime.UtcNow;
-            bool shouldNotify = false;
-
-            if (!LastTellActivity.TryGetValue(correspondent, out var lastTime)
-                || (now - lastTime).TotalSeconds > CordiPlugin.Plugin.Config.Chat.TellNotificationCooldownSeconds)
-            {
-                shouldNotify = true;
-            }
-
+            var shouldNotify = !LastTellActivity.TryGetValue(correspondent, out var lastTime)
+                               || (now - lastTime).TotalSeconds > CordiPlugin.Plugin.Config.Chat.TellNotificationCooldownSeconds;
             LastTellActivity[correspondent] = now;
+
+            await discord.SendMessage(null, msg.Message, sender, XivChatType.TellIncoming, correspondent);
 
             if (shouldNotify && CordiPlugin.Plugin.Config.Chat.EnableTellNotification
                 && ulong.TryParse(CordiPlugin.Plugin.Config.Chat.TellNotificationChannelId, out var notifChannelId)
@@ -72,11 +57,9 @@ public class TellIncommingPacketHandler : IChatHandler
 
                 string notifMsg = $"U got a Tell from {correspondent} {link}";
                 CordiPlugin.Plugin.LogService.Info("Tell", $"Sending Tell Notification to {notifChannelId}: {notifMsg} | correspondent: {correspondent} | link: {link}");
-                _ = discord.SendWebhookMessage(notifChannelId, notifMsg, sender);
+                CordiPlugin.Plugin.LogService.FireAndForget(
+                    discord.SendWebhookMessage(notifChannelId, notifMsg, sender), "Tell", "Failed to send the tell notification");
             }
         }
-
-        return Task.CompletedTask;
-
     }
 }
