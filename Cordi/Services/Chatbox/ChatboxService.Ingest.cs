@@ -50,7 +50,7 @@ public sealed partial class ChatboxService
             RememberTellTarget(conversation.Id, name);
 
         var targets = Channels
-            .Where(c => !IsConversationId(c.Id))
+            .Where(c => !IsConversationId(c.Id) && c.Config.Enabled)
             .Where(c => gameMaster
                         || c.Config.GameChatTypes.Contains(message.ChatType)
                         || (extraChat != null && string.Equals(c.Config.ExtraChatChannel, extraChat.Label, StringComparison.Ordinal)))

@@ -137,6 +137,7 @@ public class CordiPlugin : IDalamudPlugin
     public ConversationWindowManager ConversationWindows { get; private set; }
     public PartyService PartyService { get; private set; }
     public RememberMeService RememberMe { get; private set; }
+    public SelfTestService SelfTest { get; private set; } = null!;
 
     public CordiPlugin()
     {
@@ -176,6 +177,7 @@ public class CordiPlugin : IDalamudPlugin
         HonorificBridge = _provider.GetRequiredService<HonorificBridge>();
         PartyService = _provider.GetRequiredService<PartyService>();
         RememberMe = _provider.GetRequiredService<RememberMeService>();
+        SelfTest = _provider.GetRequiredService<SelfTestService>();
         ActivityManager = _provider.GetRequiredService<ActivityManager>();
         EmoteTitles = _provider.GetRequiredService<EmoteTitleService>();
 

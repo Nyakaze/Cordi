@@ -57,7 +57,7 @@ public class ChatMessenger : IAsyncDisposable
 
 
 
-    public async Task SendAsync(XivChatType type, string message, string? tellTarget = null, bool echoLocally = false, CancellationToken ct = default)
+    public virtual async Task SendAsync(XivChatType type, string message, string? tellTarget = null, bool echoLocally = false, CancellationToken ct = default)
     {
         if (Interlocked.Read(ref _pending) >= MaxPending)
         {
@@ -157,13 +157,13 @@ public class ChatMessenger : IAsyncDisposable
         }
     }
 
-    public Task SendTellAsync(string targetNameWorld, string message, bool echoLocally = false, CancellationToken ct = default)
+    public virtual Task SendTellAsync(string targetNameWorld, string message, bool echoLocally = false, CancellationToken ct = default)
         => SendAsync(XivChatType.TellOutgoing, message, targetNameWorld, echoLocally, ct);
 
-    public Task SendCommandAsync(string command, CancellationToken ct = default)
+    public virtual Task SendCommandAsync(string command, CancellationToken ct = default)
         => SendAsync(XivChatType.None, command, ct: ct);
 
-    public void SendMessage(string message)
+    public virtual void SendMessage(string message)
     {
         ECommons.Automation.Chat.SendMessage(message);
     }

@@ -410,23 +410,9 @@ public sealed class ChatboxEmojiPicker
         if (!ImGui.GetIO().KeyShift) ImGui.CloseCurrentPopup();
     }
 
-    private void ToggleFavoriteEmoji(string token)
-    {
-        if (!Config.FavoriteEmojis.Remove(token)) Config.FavoriteEmojis.Add(token);
+    private void ToggleFavoriteEmoji(string token) => Chatbox.ToggleFavoriteEmoji(token);
 
-        _plugin.Config.Save();
-    }
-
-    private void PushRecent(string token)
-    {
-        Config.RecentEmojis.Remove(token);
-        Config.RecentEmojis.Insert(0, token);
-
-        var limit = Math.Clamp(Config.EmojiPickerRecentLimit, 0, 128);
-        while (Config.RecentEmojis.Count > limit) Config.RecentEmojis.RemoveAt(Config.RecentEmojis.Count - 1);
-
-        _plugin.Config.Save();
-    }
+    private void PushRecent(string token) => Chatbox.PushRecentEmoji(token);
 
     private void BeginGrid(float cellSize, float spacing)
     {

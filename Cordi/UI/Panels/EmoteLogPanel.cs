@@ -71,10 +71,7 @@ public class EmoteLogPanel
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
 
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-        {
-            var target = Service.ObjectTable.FindPlayerByName(entry.User);
-            if (target != null) Service.TargetManager.Target = target;
-        }
+            _emoteLog.Target(entry);
 
         var drawList = ImGui.GetWindowDrawList();
         float gap = style.ItemSpacing.X;

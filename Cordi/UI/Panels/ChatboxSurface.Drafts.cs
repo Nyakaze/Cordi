@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using Cordi.Services.Chatbox;
 
 namespace Cordi.UI.Panels;
@@ -9,48 +7,31 @@ public sealed partial class ChatboxSurface
 {
     private static readonly TimeSpan DraftSaveDelay = TimeSpan.FromSeconds(2);
 
-    private sealed record ChannelDraft(string Text, ChatboxReplyRef? Reply, List<PendingUpload> Uploads);
-
-    private readonly Dictionary<string, ChannelDraft> _drafts = new(StringComparer.Ordinal);
-    private string? _draftChannelId;
+    private ChatboxDrafts<PendingUpload>? _draftBook;
     private string _draftSeen = string.Empty;
     private string _draftSaved = string.Empty;
     private DateTime _draftChangedAt;
 
+    private ChatboxDrafts<PendingUpload> Drafts =>
+        _draftBook ??= new ChatboxDrafts<PendingUpload>(() => Config, () => _plugin.Config.Save(), text => _fonts.Expand(text));
+
     private void SwitchDraft(string channelId)
     {
-        if (string.Equals(_draftChannelId, channelId, StringComparison.Ordinal))
+        if (string.Equals(Drafts.ChannelId, channelId, StringComparison.Ordinal))
         {
             PersistDraftWhenIdle();
             return;
         }
 
-        var previous = _draftChannelId;
-        _draftChannelId = channelId;
+        if (Drafts.Switch(channelId, new ChatboxDraft<PendingUpload>(_input, _replyTarget, _uploads)) is not { } draft) return;
 
-        if (!Config.KeepDraftPerChannel) return;
-
-        if (previous != null)
+        var uploads = ReferenceEquals(draft.Uploads, _uploads) ? null : draft.Uploads;
+        _input = draft.Text;
+        _replyTarget = draft.Reply;
+        if (uploads != null)
         {
-            PersistDraft(previous, _input);
-
-            if (_input.Length > 0 || _replyTarget != null || _uploads.Count > 0)
-                _drafts[previous] = new ChannelDraft(_input, _replyTarget, _uploads.ToList());
-
             _uploads.Clear();
-            _input = string.Empty;
-            _replyTarget = null;
-        }
-
-        if (_drafts.Remove(channelId, out var draft))
-        {
-            _input = draft.Text;
-            _replyTarget = draft.Reply;
-            _uploads.AddRange(draft.Uploads);
-        }
-        else if (_input.Length == 0 && Config.Drafts.TryGetValue(channelId, out var saved))
-        {
-            _input = saved;
+            _uploads.AddRange(uploads);
         }
 
         _draftSeen = _draftSaved = _input;
@@ -62,7 +43,7 @@ public sealed partial class ChatboxSurface
 
     private void PersistDraftWhenIdle()
     {
-        if (!Config.KeepDraftPerChannel || _draftChannelId == null) return;
+        if (!Config.KeepDraftPerChannel || Drafts.ChannelId == null) return;
 
         if (!string.Equals(_draftSeen, _input, StringComparison.Ordinal))
         {
@@ -74,36 +55,23 @@ public sealed partial class ChatboxSurface
         if (string.Equals(_draftSaved, _input, StringComparison.Ordinal)) return;
         if (DateTime.UtcNow - _draftChangedAt < DraftSaveDelay) return;
 
-        PersistDraft(_draftChannelId, _input);
+        PersistDraft(Drafts.ChannelId, _input);
     }
 
     private void PersistDraft(string channelId, string text)
     {
-        var expanded = _fonts.Expand(text).Trim();
-
-        var changed = expanded.Length == 0
-            ? Config.Drafts.Remove(channelId)
-            : !Config.Drafts.TryGetValue(channelId, out var stored) || !string.Equals(stored, expanded, StringComparison.Ordinal);
-
-        if (expanded.Length > 0) Config.Drafts[channelId] = expanded;
-
+        Drafts.Persist(channelId, text);
         _draftSaved = text;
-        if (changed) _plugin.Config.Save();
     }
 
     private void ClearDrafts()
     {
-        if (Config.KeepDraftPerChannel && _draftChannelId != null) PersistDraft(_draftChannelId, _input);
+        if (Config.KeepDraftPerChannel && Drafts.ChannelId != null) PersistDraft(Drafts.ChannelId, _input);
 
-        foreach (var draft in _drafts.Values)
+        foreach (var upload in Drafts.Clear())
         {
-            foreach (var upload in draft.Uploads)
-            {
-                upload.Removed = true;
-                upload.Preview?.Dispose();
-            }
+            upload.Removed = true;
+            upload.Preview?.Dispose();
         }
-
-        _drafts.Clear();
     }
 }

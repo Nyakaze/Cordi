@@ -83,7 +83,7 @@ public class DiscordSendQueue : IDisposable
 
     public Task RunAsync(string description, string category, Func<Task> action, int maxAttempts = 3)
     {
-        var tcs = new TaskCompletionSource();
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var op = new DiscordSendOperation
         {
             Description = description,
@@ -103,7 +103,7 @@ public class DiscordSendQueue : IDisposable
 
     public Task<T> RunAsync<T>(string description, string category, Func<Task<T>> action, int maxAttempts = 3)
     {
-        var tcs = new TaskCompletionSource<T>();
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var op = new DiscordSendOperation
         {
             Description = description,

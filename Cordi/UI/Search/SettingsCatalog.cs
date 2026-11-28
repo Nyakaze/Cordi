@@ -168,6 +168,7 @@ public static class SettingsCatalog
             ("", "Highlight @here", "ping here"),
             ("", "Highlight my Character Name", "ping name"),
             ("", "Highlight single Name Parts", "ping name first last"),
+            ("", "Match without @", "ping name keyword plain word"),
             ("", "Treat Tells as Mention", "ping tell"),
             ("", "Mention Keywords", "ping trigger word"),
             ("", "Show Unread Dot", "unread indicator"),

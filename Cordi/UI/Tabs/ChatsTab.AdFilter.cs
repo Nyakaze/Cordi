@@ -325,15 +325,8 @@ public partial class ChatsTab
 
     private void AddPattern(AdvertisementFilterConfig config)
     {
-        if (string.IsNullOrWhiteSpace(newPatternValue))
+        if (!config.AddPattern(newPatternValue, newPatternKind, newPatternWeight))
             return;
-
-        config.Patterns.Add(new FilterPattern
-        {
-            Value = newPatternValue.Trim(),
-            Kind = newPatternKind,
-            Weight = newPatternWeight,
-        });
 
         newPatternValue = string.Empty;
         plugin.Config.Save();
@@ -412,9 +405,8 @@ public partial class ChatsTab
 
         ImGui.SetCursorScreenPos(new Vector2(pos.X + valueWidth + gap, pos.Y + (height - theme.Scaled(32f)) * 0.5f));
         if ((theme.PrimaryButton("Add##ad-whitelist", new Vector2(addWidth, theme.Scaled(32f))) || submitted)
-            && !string.IsNullOrWhiteSpace(newWhitelistValue))
+            && config.AddWhitelist(newWhitelistValue))
         {
-            config.Whitelist.Add(newWhitelistValue.Trim());
             newWhitelistValue = string.Empty;
             plugin.Config.Save();
         }

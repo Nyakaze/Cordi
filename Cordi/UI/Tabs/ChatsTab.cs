@@ -63,16 +63,7 @@ public partial class ChatsTab : ConfigTabBase
         );
     }
 
-    private void SaveCustomAvatars(Dictionary<string, string> before, Dictionary<string, string> after)
-    {
-        foreach (var key in before.Keys.Where(k => !after.ContainsKey(k)))
-            plugin.Characters.SetCustomAvatar(key, null);
-
-        foreach (var (key, url) in after)
-        {
-            if (!before.TryGetValue(key, out var old) || old != url)
-                plugin.Characters.SetCustomAvatar(key, url);
-        }
-    }
+    private void SaveCustomAvatars(Dictionary<string, string> before, Dictionary<string, string> after) =>
+        plugin.Characters.ApplyCustomAvatars(before, after);
 
 }

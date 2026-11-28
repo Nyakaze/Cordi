@@ -52,9 +52,13 @@ public sealed class DiscordConnection : IAsyncDisposable
 
     public bool IsBusy { get; private set; }
 
-    public bool IsConnected => _client is { IsConnected: true };
+    private ICrovusContext? _substitute;
 
-    public ICrovusContext? Context => _client;
+    public bool IsConnected => _substitute != null || _client is { IsConnected: true };
+
+    public ICrovusContext? Context => _substitute ?? _client;
+
+    internal void UseContext(ICrovusContext context) => _substitute = context;
 
     public PresenceTracker? Presences => _client?.Presences;
 

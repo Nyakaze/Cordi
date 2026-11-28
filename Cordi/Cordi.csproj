@@ -8,10 +8,10 @@
     <IsPackable>false</IsPackable>
     <UseWindowsForms>true</UseWindowsForms>
     <DalamudApiLevel>15</DalamudApiLevel>
-    <Configurations>Debug;Release;3.0</Configurations>
+    <Configurations>Debug;Release;3.0;Test</Configurations>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == '3.0'">
+  <PropertyGroup Condition="'$(Configuration)' == '3.0' Or '$(Configuration)' == 'Test'">
     <DefineConstants>$(DefineConstants);CORDI_DEV</DefineConstants>
   </PropertyGroup>
 
@@ -47,6 +47,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Crovus\Crovus.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cordi.Tests" />
   </ItemGroup>
   <UsingTask TaskName="StripLinguaModels" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>

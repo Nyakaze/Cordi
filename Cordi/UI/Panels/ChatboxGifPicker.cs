@@ -307,24 +307,7 @@ public sealed class ChatboxGifPicker
         return rightClicked;
     }
 
-    private bool IsFavorite(GiphyGif gif) =>
-        Config.FavoriteGifs.Exists(favorite => string.Equals(favorite.Id, gif.Id, StringComparison.Ordinal));
+    private bool IsFavorite(GiphyGif gif) => Chatbox.IsFavoriteGif(gif);
 
-    private void ToggleFavorite(GiphyGif gif)
-    {
-        var removed = Config.FavoriteGifs.RemoveAll(favorite => string.Equals(favorite.Id, gif.Id, StringComparison.Ordinal));
-
-        if (removed == 0)
-        {
-            Config.FavoriteGifs.Insert(0, new GiphyGif
-            {
-                Id = gif.Id,
-                Title = gif.Title,
-                PreviewUrl = gif.PreviewUrl,
-                Aspect = gif.Aspect,
-            });
-        }
-
-        _plugin.Config.Save();
-    }
+    private void ToggleFavorite(GiphyGif gif) => Chatbox.ToggleFavoriteGif(gif);
 }

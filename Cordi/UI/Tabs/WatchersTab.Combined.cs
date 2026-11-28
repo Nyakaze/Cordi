@@ -121,7 +121,7 @@ public partial class WatchersTab
 
                 if (Slots.Draw("combined-slots", innerWidth, tiles, out var tile, out var slot))
                 {
-                    MoveCombinedTile(config, tile, (OverlaySlot)slot);
+                    config.MoveTile(tile, (OverlaySlot)slot);
                     Save();
                 }
 
@@ -129,23 +129,6 @@ public partial class WatchersTab
                 theme.WrappedText(DescribeCombinedLayout(config), innerWidth, theme.FaintText);
             },
             label: "Layout");
-    }
-
-    private static void MoveCombinedTile(CombinedWindowConfig config, int tile, OverlaySlot target)
-    {
-        var emote = config.EmoteLogSlot;
-        var peep = config.PeeperSlot;
-
-        if (tile == 0)
-        {
-            config.EmoteLogSlot = target;
-            if (peep == target) config.PeeperSlot = emote;
-        }
-        else
-        {
-            config.PeeperSlot = target;
-            if (emote == target) config.EmoteLogSlot = peep;
-        }
     }
 
     private static string DescribeCombinedLayout(CombinedWindowConfig config)

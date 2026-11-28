@@ -112,24 +112,6 @@ public class PeeperPanel
         }
     }
 
-    private Dalamud.Game.ClientState.Objects.Types.IGameObject? RevealPeeper(PeeperState peeper)
-    {
-        var obj = FindPeeper(peeper);
-        if (obj is IPlayerCharacter pc)
-            _peeper.Visibility.Unhide(pc);
-
-        return obj;
-    }
-
-    private Dalamud.Game.ClientState.Objects.Types.IGameObject? RevealTarget(PeeperState peeper)
-    {
-        var target = Service.ObjectTable.SearchById(peeper.CurrentTargetId);
-        if (target is IPlayerCharacter pc)
-            _peeper.Visibility.Unhide(pc);
-
-        return target;
-    }
-
     private void DrawEntry(PeeperState peeper, bool isActive, float rightEdge, bool textShadow)
     {
         var style = ImGui.GetStyle();
@@ -153,7 +135,7 @@ public class PeeperPanel
         {
             if (ImGui.GetIO().KeyAlt && config.AltClickExamine)
             {
-                var obj = FindPeeper(peeper);
+                var obj = _peeper.Find(peeper);
                 if (obj != null)
                 {
                     Examine(obj.GameObjectId);
@@ -172,13 +154,13 @@ public class PeeperPanel
             {
                 _theme.MenuHeader(peeper.Name, UiTheme.LinkPlayer, caption: peeper.World);
 
-                if (_theme.MenuItem("Target") && RevealPeeper(peeper) is { } toTarget)
-                    Service.TargetManager.Target = toTarget;
-                if (_theme.MenuItem("Focus Target") && RevealPeeper(peeper) is { } toFocus)
-                    Service.TargetManager.FocusTarget = toFocus;
-                if (_theme.MenuItem("Examine") && RevealPeeper(peeper) is { } toExamine)
+                if (_theme.MenuItem("Target"))
+                    _peeper.Target(peeper);
+                if (_theme.MenuItem("Focus Target"))
+                    _peeper.Target(peeper, focus: true);
+                if (_theme.MenuItem("Examine") && _peeper.Reveal(peeper) is { } toExamine)
                     Examine(toExamine.GameObjectId);
-                if (_theme.MenuItem("Adventure Plate") && RevealPeeper(peeper) is { } toPlate)
+                if (_theme.MenuItem("Adventure Plate") && _peeper.Reveal(peeper) is { } toPlate)
                     OpenAdventurePlate(toPlate.GameObjectId);
 
                 var profile = Domain.Player.FromNameWorld(peeper.Name, peeper.World);
@@ -188,19 +170,8 @@ public class PeeperPanel
                     PlayerProfiles.OpenTomestone(profile);
 
                 ImGui.Separator();
-                var isBlacklisted = config.Blacklist.Exists(x => x.Name == peeper.Name && x.World == peeper.World);
-                if (!isBlacklisted && _theme.MenuItem("Blacklist"))
-                {
-                    config.Blacklist.Add(new Configuration.PeeperBlacklistEntry
-                    {
-                        Name = peeper.Name,
-                        World = peeper.World,
-                        DisableSound = true,
-                        DisableDiscord = true,
-                    });
-                    _config.Save();
-                    CordiPlugin.Plugin.GameBlacklist.Add(peeper.Name, peeper.World);
-                }
+                if (!_peeper.IsBlacklisted(peeper) && _theme.MenuItem("Blacklist"))
+                    _peeper.Blacklist(peeper);
             }
         }
 
@@ -237,13 +208,13 @@ public class PeeperPanel
                 {
                     var targetName = peeper.CurrentTargetName ?? "Target";
                     _theme.MenuHeader(targetName, UiTheme.LinkPlayer, caption: "Their target");
-                    if (_theme.MenuItem("Target") && RevealTarget(peeper) is { } toTarget)
-                        Service.TargetManager.Target = toTarget;
-                    if (_theme.MenuItem("Focus Target") && RevealTarget(peeper) is { } toFocus)
-                        Service.TargetManager.FocusTarget = toFocus;
-                    if (_theme.MenuItem("Examine") && RevealTarget(peeper) is { } toExamine)
+                    if (_theme.MenuItem("Target"))
+                        _peeper.TargetPeepersTarget(peeper);
+                    if (_theme.MenuItem("Focus Target"))
+                        _peeper.TargetPeepersTarget(peeper, focus: true);
+                    if (_theme.MenuItem("Examine") && _peeper.RevealTarget(peeper) is { } toExamine)
                         Examine(toExamine.GameObjectId);
-                    if (_theme.MenuItem("Adventure Plate") && RevealTarget(peeper) is { } toPlate)
+                    if (_theme.MenuItem("Adventure Plate") && _peeper.RevealTarget(peeper) is { } toPlate)
                         OpenAdventurePlate(toPlate.GameObjectId);
                 }
             }
@@ -429,14 +400,6 @@ public class PeeperPanel
             default:
                 return null;
         }
-    }
-
-    private Dalamud.Game.ClientState.Objects.Types.IGameObject? FindPeeper(PeeperState peeper)
-    {
-        var obj = peeper.Live;
-        obj ??= Service.ObjectTable.SearchById(peeper.GameObjectId);
-        obj ??= Service.ObjectTable.FindPlayerByName(peeper.Name, peeper.World);
-        return obj;
     }
 
     private Dalamud.Game.ClientState.Objects.Types.IGameObject? FindGameObject(ulong id, string? name, string? world)

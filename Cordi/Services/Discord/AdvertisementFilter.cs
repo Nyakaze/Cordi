@@ -114,6 +114,7 @@ public static class AdvertisementFilter
                               && !string.IsNullOrWhiteSpace(pattern.Value)
                               && lowerMessage.Contains(pattern.Value.ToLowerInvariant()))
             .Select(pattern => pattern.Value)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         if (hits.Count == 0)

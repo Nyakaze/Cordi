@@ -117,9 +117,8 @@ public partial class WatchersTab
         ImGui.SetCursorScreenPos(new Vector2(origin.X + width - buttonWidth, origin.Y));
         if (theme.PrimaryButton($"Add##{id}-add", new Vector2(buttonWidth, rowHeight)))
         {
-            if (!string.IsNullOrWhiteSpace(draft.Name))
+            if (BlacklistEntries.TryAdd(list, draft.Name, draft.World, createEntry))
             {
-                list.Add(createEntry(draft.Name.Trim(), draft.World.Trim()));
                 draft.Name = string.Empty;
                 draft.World = string.Empty;
                 Save();

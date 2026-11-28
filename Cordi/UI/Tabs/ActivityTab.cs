@@ -18,7 +18,7 @@ public partial class ActivityTab : ConfigTabBase
 {
     private static readonly Dictionary<ActivityType, string[]> PlaceholdersByType = new()
     {
-        { ActivityType.Playing, new[] { "{name}", "{details}", "{state}", "{large_image}", "{small_image}", "{elapsed}", "{duration}", "{time_start}", "{time_end}" } },
+        { ActivityType.Playing, new[] { "{name}", "{details}", "{state}", "{party}", "{large_image}", "{small_image}", "{elapsed}", "{duration}", "{time_start}", "{time_end}" } },
         { ActivityType.ListeningTo, new[] { "{name}", "{details}", "{track}", "{state}", "{artist}", "{album}", "{large_image}", "{small_image}", "{elapsed}", "{duration}", "{time_start}", "{time_end}" } },
         { ActivityType.Watching, new[] { "{name}", "{details}", "{state}", "{large_image}", "{small_image}", "{elapsed}", "{duration}", "{time_start}", "{time_end}" } },
         { ActivityType.Custom, new[] { "{name}", "{state}", "{large_image}", "{small_image}" } },

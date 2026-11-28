@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Cordi.Configuration;
 
@@ -96,6 +97,24 @@ public class AdvertisementFilterConfig
         MediumScoreKeywords.Clear();
 
         PatternsMigrated = true;
+    }
+
+    public bool AddPattern(string value, FilterPatternKind kind, FilterPatternWeight weight)
+    {
+        value = value.Trim();
+        if (value.Length == 0 || Contains(value, kind)) return false;
+
+        Patterns.Add(new FilterPattern { Value = value, Kind = kind, Weight = weight });
+        return true;
+    }
+
+    public bool AddWhitelist(string phrase)
+    {
+        phrase = phrase.Trim();
+        if (phrase.Length == 0 || Whitelist.Contains(phrase, StringComparer.OrdinalIgnoreCase)) return false;
+
+        Whitelist.Add(phrase);
+        return true;
     }
 
     private void Add(FilterPatternKind kind, FilterPatternWeight weight, IEnumerable<string> values)

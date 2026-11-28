@@ -74,94 +74,99 @@ namespace Cordi.Services.Features
                     contentId = playerState != null ? playerState->ContentId : 0UL;
                 }
                 if (contentId == 0) return 0;
-                if (!root.Configs.TryGetValue(contentId, out var charConfig))
-                {
-                    return 0;
-                }
-
-                if (charConfig.ChannelOrder == null) return 0;
-
-                int changes = 0;
-                var currentMappings = _config.Chat.ExtraChatMappings;
-
-                foreach (var kvp in charConfig.ChannelOrder)
-                {
-                    int orderIndex = kvp.Key;
-                    Guid channelGuid = kvp.Value;
-
-                    int extraChatNum = orderIndex + 1;
-                    if (extraChatNum < 1) extraChatNum = 1;
-
-                    string label = "";
-                    if (charConfig.Channels != null && charConfig.Channels.TryGetValue(channelGuid, out var chInfo))
-                    {
-                        label = chInfo.Name ?? "";
-                    }
-
-                    if (charConfig.ChannelMarkers != null && charConfig.ChannelMarkers.TryGetValue(channelGuid, out var marker))
-                    {
-                        if (!string.IsNullOrEmpty(marker)) label = marker;
-                    }
-
-                    if (string.IsNullOrEmpty(label)) continue;
-
-                    var guidStr = channelGuid.ToString();
-                    var existingByGuid = currentMappings.FirstOrDefault(m => m.Value?.ExtraChatGuid == guidStr);
-
-                    if (existingByGuid.Value != null)
-                    {
-                        var connection = existingByGuid.Value;
-
-                        if (existingByGuid.Key != label)
-                        {
-                            currentMappings.Remove(existingByGuid.Key);
-                            currentMappings[label] = connection;
-                            changes++;
-                        }
-
-                        if (connection.ExtraChatNumber != extraChatNum)
-                        {
-                            connection.ExtraChatNumber = extraChatNum;
-                            changes++;
-                        }
-                    }
-                    else if (currentMappings.TryGetValue(label, out var connectionByLabel))
-                    {
-                        connectionByLabel.ExtraChatGuid = guidStr;
-                        if (connectionByLabel.ExtraChatNumber != extraChatNum)
-                        {
-                            connectionByLabel.ExtraChatNumber = extraChatNum;
-                            changes++;
-                        }
-                        else
-                        {
-                            changes++;
-                        }
-                    }
-                    else
-                    {
-                        currentMappings[label] = new Configuration.ExtraChatConnection
-                        {
-                            ExtraChatNumber = extraChatNum,
-                            ExtraChatGuid = guidStr
-                        };
-                        changes++;
-                    }
-                }
-
-                if (changes > 0)
-                {
-                    _config.Save();
-                }
-
-                _lastSyncTime = DateTime.Now;
-                return changes;
+                return Merge(root.Configs, contentId);
             }
             catch (Exception ex)
             {
                 CordiPlugin.Plugin.LogService.Error("ExtraChat", "Failed to sync ExtraChat config", ex);
                 return 0;
             }
+        }
+
+        public int Merge(Dictionary<ulong, ExtraChatConfigInfo> configs, ulong contentId)
+        {
+        if (!configs.TryGetValue(contentId, out var charConfig))
+            {
+                return 0;
+            }
+
+            if (charConfig.ChannelOrder == null) return 0;
+
+            int changes = 0;
+            var currentMappings = _config.Chat.ExtraChatMappings;
+
+            foreach (var kvp in charConfig.ChannelOrder)
+            {
+                int orderIndex = kvp.Key;
+                Guid channelGuid = kvp.Value;
+
+                int extraChatNum = orderIndex + 1;
+                if (extraChatNum < 1) extraChatNum = 1;
+
+                string label = "";
+                if (charConfig.Channels != null && charConfig.Channels.TryGetValue(channelGuid, out var chInfo))
+                {
+                    label = chInfo.Name ?? "";
+                }
+
+                if (charConfig.ChannelMarkers != null && charConfig.ChannelMarkers.TryGetValue(channelGuid, out var marker))
+                {
+                    if (!string.IsNullOrEmpty(marker)) label = marker;
+                }
+
+                if (string.IsNullOrEmpty(label)) continue;
+
+                var guidStr = channelGuid.ToString();
+                var existingByGuid = currentMappings.FirstOrDefault(m => m.Value?.ExtraChatGuid == guidStr);
+
+                if (existingByGuid.Value != null)
+                {
+                    var connection = existingByGuid.Value;
+
+                    if (existingByGuid.Key != label)
+                    {
+                        currentMappings.Remove(existingByGuid.Key);
+                        currentMappings[label] = connection;
+                        changes++;
+                    }
+
+                    if (connection.ExtraChatNumber != extraChatNum)
+                    {
+                        connection.ExtraChatNumber = extraChatNum;
+                        changes++;
+                    }
+                }
+                else if (currentMappings.TryGetValue(label, out var connectionByLabel))
+                {
+                    connectionByLabel.ExtraChatGuid = guidStr;
+                    if (connectionByLabel.ExtraChatNumber != extraChatNum)
+                    {
+                        connectionByLabel.ExtraChatNumber = extraChatNum;
+                        changes++;
+                    }
+                    else
+                    {
+                        changes++;
+                    }
+                }
+                else
+                {
+                    currentMappings[label] = new Configuration.ExtraChatConnection
+                    {
+                        ExtraChatNumber = extraChatNum,
+                        ExtraChatGuid = guidStr
+                    };
+                    changes++;
+                }
+            }
+
+            if (changes > 0)
+            {
+                _config.Save();
+            }
+
+            _lastSyncTime = DateTime.Now;
+            return changes;
         }
     }
 }

@@ -162,6 +162,18 @@ public sealed class CharacterStore : IDisposable
         if (Target(fullName, value != null) is { } record) Change(record, r => r.CustomAvatarUrl = value);
     }
 
+    public void ApplyCustomAvatars(IReadOnlyDictionary<string, string> before, IReadOnlyDictionary<string, string> after)
+    {
+        foreach (var key in before.Keys.Where(k => !after.ContainsKey(k)))
+            SetCustomAvatar(key, null);
+
+        foreach (var (key, url) in after)
+        {
+            if (!before.TryGetValue(key, out var old) || old != url)
+                SetCustomAvatar(key, url);
+        }
+    }
+
     private CharacterRecord? Target(string fullName, bool create)
     {
         var (name, world) = Split(fullName);

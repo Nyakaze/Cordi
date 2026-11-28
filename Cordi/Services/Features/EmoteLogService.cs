@@ -53,7 +53,7 @@ public class EmoteLogService : IDisposable
         _combined = combined;
 
         _hookEmote = Service.GameInteropProvider.HookFromSignature<OnEmoteFuncDelegate>("E8 ?? ?? ?? ?? 48 8D 8B ?? ?? ?? ?? 4C 89 74 24", OnEmoteDetour);
-        _hookEmote.Enable();
+        _hookEmote?.Enable();
     }
 
     public EmoteDiscordNotifier DiscordNotifier => _discordNotifier;
@@ -221,6 +221,16 @@ public class EmoteLogService : IDisposable
         }
 
         return -1;
+    }
+
+    public bool Target(EmoteEvent entry)
+    {
+        var target = (entry.GameObjectId != 0 ? Service.ObjectTable.SearchById(entry.GameObjectId) : null)
+                     ?? Service.ObjectTable.FindPlayerByName(entry.User, string.IsNullOrEmpty(entry.World) ? null : entry.World);
+        if (target == null) return false;
+
+        Service.TargetManager.Target = target;
+        return true;
     }
 
     public void SimulateEmote(string name, string world, string emoteName, string command) =>

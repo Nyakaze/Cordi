@@ -52,12 +52,19 @@ public static class ActivitySelector
 
         if (candidates.Count == 0) return null;
 
-        var best = candidates.OrderByDescending(candidate => candidate.Priority).First();
+        var best = candidates
+            .OrderByDescending(candidate => candidate.Priority)
+            .ThenByDescending(candidate => Texts(candidate.Activity).Count(text => !string.IsNullOrWhiteSpace(text)))
+            .ThenByDescending(candidate => Texts(candidate.Activity).Sum(text => text?.Length ?? 0))
+            .First();
 
         log?.Debug(LogSource, $"Best candidate: Type={best.Type}, Name='{best.Label}', Priority={best.Priority}");
 
         return best;
     }
+
+    private static string?[] Texts(DiscordActivity? activity) =>
+        [activity?.Details, activity?.State, activity?.Assets?.LargeText, activity?.Assets?.SmallText];
 
     private static ActivityCandidate? Match(DiscordActivity activity, DiscordActivityConfig config,
         CordiLogService? log)

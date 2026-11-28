@@ -35,6 +35,22 @@ internal static class ServiceRegistration
         ICommandManager commandManager,
         IChatGui chatGui,
         IFramework framework,
+        IClientState clientState) =>
+        Register(plugin, config, windowSystem, pluginInterface, commandManager, chatGui, framework, clientState)
+            .BuildServiceProvider(new ServiceProviderOptions
+            {
+                ValidateOnBuild = false,
+                ValidateScopes = false,
+            });
+
+    internal static ServiceCollection Register(
+        CordiPlugin plugin,
+        Configuration.Configuration config,
+        WindowSystem windowSystem,
+        IDalamudPluginInterface pluginInterface,
+        ICommandManager commandManager,
+        IChatGui chatGui,
+        IFramework framework,
         IClientState clientState)
     {
         var configDirectory = pluginInterface.ConfigDirectory.FullName;
@@ -86,6 +102,7 @@ internal static class ServiceRegistration
         services.AddSingleton<GameBlacklistService>();
         services.AddSingleton<PartyDiscordNotifier>();
         services.AddSingleton<PartyService>();
+        services.AddSingleton<SelfTestService>();
 
         services.AddSingleton(_ => new EmojiTranslator(
             new GuildEmoteCache(() => plugin.Channels?.Guilds),
@@ -114,10 +131,6 @@ internal static class ServiceRegistration
         services.AddSingleton<IChatHandlerFactory, AttributeChatHandlerFactory>();
         services.AddSingleton<ChatRouter>();
 
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateOnBuild = false,
-            ValidateScopes = false,
-        });
+        return services;
     }
 }

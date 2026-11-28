@@ -49,6 +49,11 @@ public partial class ChatboxTab
                 innerWidth, () => Cfg.MentionOwnNameParts, v => Cfg.MentionOwnNameParts = v);
 
             DrawToggleRow(
+                "chatbox-mention-without-at", FontAwesomeIcon.Font,
+                "Match without @", "Your name and keywords count as a mention even when written without an @ in front.",
+                innerWidth, () => Cfg.MentionWithoutAt, v => Cfg.MentionWithoutAt = v);
+
+            DrawToggleRow(
                 "chatbox-mention-tell", FontAwesomeIcon.Envelope,
                 "Treat Tells as Mention", "Every incoming tell counts as a mention.",
                 innerWidth, () => Cfg.MentionOnTell, v => Cfg.MentionOnTell = v);

@@ -206,10 +206,8 @@ public partial class ChatsTab
                 buttonWidth,
                 rowHeight))
         {
-            var mappings = plugin.Config.Chat.ExtraChatMappings;
-            if (!string.IsNullOrWhiteSpace(key) && !mappings.ContainsKey(key))
+            if (plugin.Config.Chat.AddExtraChatMapping(key, state.Value))
             {
-                mappings[key] = state.Value;
                 extraChatAddState = null;
                 plugin.Config.Save();
             }

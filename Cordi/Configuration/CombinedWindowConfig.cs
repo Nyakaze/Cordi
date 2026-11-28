@@ -32,6 +32,23 @@ public class CombinedWindowConfig : IWindowChromeConfig
     [JsonProperty("SwapPanels", NullValueHandling = NullValueHandling.Ignore)]
     public bool? LegacySwapPanels { get; set; }
 
+    public void MoveTile(int tile, OverlaySlot target)
+    {
+        var emote = EmoteLogSlot;
+        var peep = PeeperSlot;
+
+        if (tile == 0)
+        {
+            EmoteLogSlot = target;
+            if (peep == target) PeeperSlot = emote;
+        }
+        else
+        {
+            PeeperSlot = target;
+            if (emote == target) EmoteLogSlot = peep;
+        }
+    }
+
     public static int RowOf(OverlaySlot slot) => (int)slot / 2;
 
     public static int ColumnOf(OverlaySlot slot) => (int)slot % 2;

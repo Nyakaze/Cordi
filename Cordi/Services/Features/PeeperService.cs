@@ -10,6 +10,7 @@ using Dalamud.Plugin.Services;
 using Crovus.Models;
 using Crovus.Events;
 using Dalamud.Bindings.ImGui;
+using Cordi.Configuration;
 using Cordi.Core;
 using Cordi.Core.Caching;
 using Cordi.Domain;
@@ -32,6 +33,7 @@ public class PeeperService : IDisposable
     private readonly DiscordEmbedFactory _embeds;
     private readonly AudioService _audio;
     private readonly VisibilityService _visibility;
+    private readonly GameBlacklistService _gameBlacklist;
     private readonly Lazy<UI.Windows.PeeperWindow> _window;
     private readonly Lazy<UI.Windows.CombinedWindow> _combined;
 
@@ -61,8 +63,10 @@ public class PeeperService : IDisposable
         VisibilityService visibility,
         Lazy<UI.Windows.PeeperWindow> window,
         Lazy<UI.Windows.CombinedWindow> combined,
-        CharacterStore characters)
+        CharacterStore characters,
+        GameBlacklistService gameBlacklist)
     {
+        _gameBlacklist = gameBlacklist;
         _config = config;
         Log = log;
         _characters = characters;
@@ -413,19 +417,12 @@ public class PeeperService : IDisposable
 
         return Service.Framework.RunOnFrameworkThread(() =>
         {
-            var target = peeper.Live
-                         ?? Service.ObjectTable.SearchById(peeper.GameObjectId)
-                         ?? Service.ObjectTable.FindPlayerByName(peeper.Name, peeper.World);
+            var target = Reveal(peeper);
 
             if (target == null)
             {
                 Log.Warning(LogSource, $"Target not found in object table: {peeper.Player.FullName}");
                 return;
-            }
-
-            if (target is IPlayerCharacter pc)
-            {
-                _visibility.Unhide(pc);
             }
 
             Service.TargetManager.Target = target;
@@ -501,6 +498,54 @@ public class PeeperService : IDisposable
         }
 
         return target.Name.ToString();
+    }
+
+    public IGameObject? Find(PeeperState peeper) =>
+        peeper.Live
+        ?? Service.ObjectTable.SearchById(peeper.GameObjectId)
+        ?? Service.ObjectTable.FindPlayerByName(peeper.Name, peeper.World);
+
+    public IGameObject? Reveal(PeeperState peeper) => Unhide(Find(peeper));
+
+    public IGameObject? RevealTarget(PeeperState peeper) =>
+        peeper.CurrentTargetId == 0 ? null : Unhide(Service.ObjectTable.SearchById(peeper.CurrentTargetId));
+
+    private IGameObject? Unhide(IGameObject? obj)
+    {
+        if (obj is IPlayerCharacter pc) _visibility.Unhide(pc);
+        return obj;
+    }
+
+    public bool Target(PeeperState peeper, bool focus = false) => SetTarget(Reveal(peeper), focus);
+
+    public bool TargetPeepersTarget(PeeperState peeper, bool focus = false) => SetTarget(RevealTarget(peeper), focus);
+
+    private static bool SetTarget(IGameObject? obj, bool focus)
+    {
+        if (obj == null) return false;
+
+        if (focus) Service.TargetManager.FocusTarget = obj;
+        else Service.TargetManager.Target = obj;
+
+        return true;
+    }
+
+    public bool IsBlacklisted(PeeperState peeper) =>
+        _config.Peeper.Blacklist.Exists(x => x.Name == peeper.Name && x.World == peeper.World);
+
+    public void Blacklist(PeeperState peeper)
+    {
+        if (IsBlacklisted(peeper)) return;
+
+        _config.Peeper.Blacklist.Add(new PeeperBlacklistEntry
+        {
+            Name = peeper.Name,
+            World = peeper.World,
+            DisableSound = true,
+            DisableDiscord = true,
+        });
+        _config.Save();
+        _gameBlacklist.Add(peeper.Name, peeper.World);
     }
 
     public Task<bool> TargetPlayer(string name, string? world = null)

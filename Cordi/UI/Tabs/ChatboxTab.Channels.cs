@@ -15,7 +15,6 @@ namespace Cordi.UI.Tabs;
 
 public partial class ChatboxTab
 {
-    private const string GeneralChannelName = "General";
     private const int ChannelSummaryLimit = 6;
     private const int ChannelTooltipColumns = 4;
     private const float ChannelRowControlBand = 140f;
@@ -149,13 +148,13 @@ public partial class ChatboxTab
                 {
                     Label = "Create General Chat##chatbox",
                     Width = 200f,
-                    OnClick = CreateGeneralChannel,
+                    OnClick = () => plugin.Chatbox.CreateGeneralChannel(),
                 },
                 new UiBarButton
                 {
                     Label = "Sort by Order##chatbox",
                     Width = 160f,
-                    OnClick = SortChannelsByOrder,
+                    OnClick = () => plugin.Chatbox.SortChannelsByOrder(),
                 }));
 
         Card.Draw(
@@ -180,72 +179,9 @@ public partial class ChatboxTab
         ApplyPendingChannelChanges();
     }
 
-    private static bool IsGeneralChannel(ChatboxChannelConfig channel) =>
-        string.Equals(channel.Name, GeneralChannelName, StringComparison.OrdinalIgnoreCase);
+    private void AddChannel() => OpenChannelEditor(plugin.Chatbox.AddChannel().Id);
 
-    private void AddChannel()
-    {
-        var created = new ChatboxChannelConfig
-        {
-            Name = "New Channel",
-            Order = Cfg.Channels.Count,
-        };
-
-        Cfg.Channels.Add(created);
-        Save();
-        plugin.Chatbox.RebuildChannels();
-        OpenChannelEditor(created.Id);
-    }
-
-    private void AddSeparator()
-    {
-        var divider = new ChatboxChannelConfig
-        {
-            Name = string.Empty,
-            IsSeparator = true,
-            Order = Cfg.Channels.Count,
-        };
-
-        Cfg.Channels.Add(divider);
-        Save();
-        plugin.Chatbox.RebuildChannels();
-        OpenChannelEditor(divider.Id);
-    }
-
-    private void SortChannelsByOrder()
-    {
-        Cfg.Channels.Sort((a, b) => a.Order.CompareTo(b.Order));
-        Save();
-        plugin.Chatbox.RebuildChannels();
-    }
-
-    private void CreateGeneralChannel()
-    {
-        var general = Cfg.Channels.FirstOrDefault(IsGeneralChannel);
-
-        if (general == null)
-        {
-            general = new ChatboxChannelConfig { Name = GeneralChannelName };
-            Cfg.Channels.Insert(0, general);
-        }
-
-        general.ShortLabel = string.Empty;
-        general.Enabled = true;
-        general.ShowInNav = true;
-        general.IsSeparator = false;
-        general.Order = 0;
-        general.SendGameChatTypes.Clear();
-        general.ActiveSendGameChatType = XivChatType.None;
-        general.MuteNotifications = true;
-        general.TreatAllAsMention = false;
-        general.MaxMessages = 5000;
-        general.PersistHistory = false;
-        general.FilterAdvertisements = true;
-        general.GameChatTypes = ChatTypes.GeneralChannelTypes();
-
-        Save();
-        plugin.Chatbox.RebuildChannels();
-    }
+    private void AddSeparator() => OpenChannelEditor(plugin.Chatbox.AddSeparator().Id);
 
     private void OpenChannelEditor(string id)
     {
@@ -273,11 +209,7 @@ public partial class ChatboxTab
                 float size = theme.Scaled(UiTheme.ActionButtonSize);
 
                 if (theme.ToggleAction($"##chatbox-power-{channel.Id}", pos, channel.Enabled, channel.Enabled ? "Disable channel" : "Enable channel"))
-                {
-                    channel.Enabled = !channel.Enabled;
-                    Save();
-                    plugin.Chatbox.RebuildChannels();
-                }
+                    plugin.Chatbox.SetChannelEnabled(channel, !channel.Enabled);
 
                 var next = new Vector2(pos.X + width - size, pos.Y);
 
@@ -363,10 +295,8 @@ public partial class ChatboxTab
             if (editingChannelId == pendingRemoveId)
                 editingChannelId = null;
 
-            Cfg.Channels.RemoveAll(c => c.Id == pendingRemoveId);
+            plugin.Chatbox.RemoveChannel(pendingRemoveId);
             pendingRemoveId = null;
-            Save();
-            plugin.Chatbox.RebuildChannels();
         }
 
         if (pendingDropIndex < 0)
@@ -378,18 +308,7 @@ public partial class ChatboxTab
         draggedChannelIndex = -1;
         pendingDropIndex = -1;
 
-        if (from < 0 || from >= Cfg.Channels.Count || to < 0 || to >= Cfg.Channels.Count || from == to)
-            return;
-
-        var moved = Cfg.Channels[from];
-        Cfg.Channels.RemoveAt(from);
-        Cfg.Channels.Insert(to, moved);
-
-        for (int i = 0; i < Cfg.Channels.Count; i++)
-            Cfg.Channels[i].Order = i;
-
-        Save();
-        plugin.Chatbox.RebuildChannels();
+        plugin.Chatbox.MoveChannel(from, to);
     }
 
     private void DrawChannelEditor(ChatboxChannelConfig channel)
@@ -470,11 +389,7 @@ public partial class ChatboxTab
                 "Enabled", "Messages are only captured while the channel is enabled.",
                 innerWidth,
                 () => channel.Enabled,
-                v =>
-                {
-                    channel.Enabled = v;
-                    plugin.Chatbox.RebuildChannels();
-                },
+                v => plugin.Chatbox.SetChannelEnabled(channel, v),
                 UiTheme.TileGreen);
 
             DrawToggleRow(
@@ -541,32 +456,6 @@ public partial class ChatboxTab
                 key => ChatHintFor(channel, key));
         }, "Game Chats");
 
-    private static bool ApplyChatType(ChatboxChannelConfig channel, XivChatType type, bool enabled)
-    {
-        if (channel.GameChatTypes.Contains(type) == enabled)
-            return false;
-
-        if (enabled)
-            channel.GameChatTypes.Add(type);
-        else
-            channel.GameChatTypes.Remove(type);
-
-        if (!ChatTypes.IsTell(type))
-            return true;
-
-        if (enabled)
-        {
-            if (!channel.GameChatTypes.Contains(XivChatType.TellOutgoing))
-                channel.GameChatTypes.Add(XivChatType.TellOutgoing);
-        }
-        else
-        {
-            channel.GameChatTypes.Remove(XivChatType.TellOutgoing);
-        }
-
-        return true;
-    }
-
     private static bool IsChatKeySelected(ChatboxChannelConfig channel, string key)
     {
         var types = ResolveChatTypes(key);
@@ -587,19 +476,8 @@ public partial class ChatboxTab
     private void SetChatTypes(ChatboxChannelConfig channel, IReadOnlyList<string> keys, bool enabled) =>
         ApplyChatTypes(channel, keys.SelectMany(ResolveChatTypes).ToList(), enabled);
 
-    private void ApplyChatTypes(ChatboxChannelConfig channel, IReadOnlyList<XivChatType> types, bool enabled)
-    {
-        bool changed = false;
-
-        foreach (var type in types)
-            changed |= ApplyChatType(channel, type, enabled);
-
-        if (!changed)
-            return;
-
-        Save();
-        plugin.Chatbox.RebuildChannels();
-    }
+    private void ApplyChatTypes(ChatboxChannelConfig channel, IReadOnlyList<XivChatType> types, bool enabled) =>
+        plugin.Chatbox.SetChannelChatTypes(channel, types, enabled);
 
     private void DrawChannelExtraChat(ChatboxChannelConfig channel)
     {
@@ -635,11 +513,7 @@ public partial class ChatboxTab
                         $"chatbox-extrachat-picker-{channel.Id}",
                         channel.ExtraChatChannel,
                         items,
-                        key =>
-                        {
-                            channel.ExtraChatChannel = key;
-                            Save();
-                        },
+                        key => plugin.Chatbox.SetExtraChatChannel(channel, key),
                         width);
                 },
                 rowWidth: innerWidth);
@@ -690,15 +564,8 @@ public partial class ChatboxTab
 
     private void ToggleSendType(ChatboxChannelConfig channel, string key)
     {
-        if (!Enum.TryParse<XivChatType>(key, out var parsed)) return;
-
-        if (!channel.SendGameChatTypes.Remove(parsed))
-            channel.SendGameChatTypes.Add(parsed);
-
-        if (!channel.SendGameChatTypes.Contains(channel.ActiveSendGameChatType))
-            channel.ActiveSendGameChatType = XivChatType.None;
-
-        Save();
+        if (Enum.TryParse<XivChatType>(key, out var parsed))
+            plugin.Chatbox.ToggleSendType(channel, parsed);
     }
 
     private void DrawChannelBehaviour(ChatboxChannelConfig channel) =>

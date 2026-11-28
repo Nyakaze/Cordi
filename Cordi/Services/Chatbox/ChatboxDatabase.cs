@@ -50,7 +50,7 @@ public sealed class ChatboxDatabase : IDisposable
             if (_nativeReady) return;
             _nativeReady = true;
 
-            var pluginDirectory = Service.PluginInterface.AssemblyLocation.Directory?.FullName;
+            var pluginDirectory = Service.PluginInterface?.AssemblyLocation?.Directory?.FullName;
             if (string.IsNullOrEmpty(pluginDirectory)) return;
 
             var native = Path.Combine(pluginDirectory, "e_sqlite3.dll");

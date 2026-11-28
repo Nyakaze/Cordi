@@ -78,7 +78,11 @@ public static class ActivityTitleBudget
             for (int slot = 0; slot < slots.Count; slot++)
                 parts[slots[slot]] = ActivityText.Truncate(full[slot], granted[slot]);
 
-            result = ActivityText.CollapseWhitespace(Concat(parts));
+            var candidate = ActivityText.CollapseWhitespace(Concat(parts));
+
+            if (pass > 0 && candidate.Length > maxLength) break;
+
+            result = candidate;
 
             int recovered = maxLength - result.Length;
 

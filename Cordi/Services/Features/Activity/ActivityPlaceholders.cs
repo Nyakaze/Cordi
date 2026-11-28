@@ -20,6 +20,7 @@ public sealed record ActivityPlaceholders
         "{duration}",
         "{time_start}",
         "{time_end}",
+        "{party}",
     };
 
     public string Name { get; init; } = "";
@@ -41,6 +42,8 @@ public sealed record ActivityPlaceholders
     public string TimeStart { get; init; } = "";
 
     public string TimeEnd { get; init; } = "";
+
+    public string Party { get; init; } = "";
 
     public static ActivityPlaceholders From(DiscordActivity? activity)
     {
@@ -79,6 +82,12 @@ public sealed record ActivityPlaceholders
             Duration = duration,
             TimeStart = timeStart,
             TimeEnd = timeEnd,
+            Party = activity.Party switch
+            {
+                { CurrentSize: { } size, MaxSize: { } max } => $"({size} of {max})",
+                { CurrentSize: { } size } => $"({size})",
+                _ => "",
+            },
         };
     }
 
@@ -94,6 +103,7 @@ public sealed record ActivityPlaceholders
         "{duration}" => Duration,
         "{time_start}" => TimeStart,
         "{time_end}" => TimeEnd,
+        "{party}" => Party,
         _ => "",
     };
 

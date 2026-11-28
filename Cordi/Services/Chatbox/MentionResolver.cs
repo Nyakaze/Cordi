@@ -49,15 +49,7 @@ public sealed class MentionResolver
 
         foreach (var candidate in Candidates())
         {
-            if (candidate.Length == 0) continue;
-            if (atIndex + candidate.Length > content.Length) continue;
-            if (string.Compare(content, atIndex, candidate, 0, candidate.Length, StringComparison.OrdinalIgnoreCase) != 0)
-                continue;
-
-            var end = atIndex + candidate.Length;
-            if (end < content.Length && (char.IsLetterOrDigit(content[end]) || content[end] == '\'')) continue;
-
-            if (candidate.Length <= length) continue;
+            if (candidate.Length <= length || !MatchesAt(content, atIndex, candidate)) continue;
 
             length = candidate.Length;
             name = candidate;
@@ -66,6 +58,32 @@ public sealed class MentionResolver
 
         return length > 0;
     }
+
+    public bool TryMatchOwnWord(string content, int index, out int length)
+    {
+        length = 0;
+        if (index > 0 && IsNameChar(content[index - 1])) return false;
+
+        foreach (var candidate in Candidates())
+        {
+            if (candidate.Length <= length || !MatchesAt(content, index, candidate) || !TargetsMe(candidate)) continue;
+
+            length = candidate.Length;
+        }
+
+        return length > 0;
+    }
+
+    private static bool MatchesAt(string content, int index, string candidate)
+    {
+        if (candidate.Length == 0 || index + candidate.Length > content.Length) return false;
+        if (string.Compare(content, index, candidate, 0, candidate.Length, StringComparison.OrdinalIgnoreCase) != 0) return false;
+
+        var end = index + candidate.Length;
+        return end >= content.Length || !IsNameChar(content[end]);
+    }
+
+    private static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c == '\'';
 
     private IEnumerable<string> Candidates()
     {

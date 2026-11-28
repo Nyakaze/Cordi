@@ -173,6 +173,7 @@ public class ChatboxConfig : IWindowChromeConfig
     public bool MentionHere { get; set; } = true;
     public bool MentionOwnName { get; set; } = true;
     public bool MentionOwnNameParts { get; set; } = true;
+    public bool MentionWithoutAt { get; set; }
     public bool MentionOnTell { get; set; } = true;
     public List<string> MentionKeywords { get; set; } = new();
     public Vector4 MentionColor { get; set; } = new(0.34f, 0.39f, 0.85f, 1f);

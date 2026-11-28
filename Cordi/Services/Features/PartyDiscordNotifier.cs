@@ -94,6 +94,6 @@ public class PartyDiscordNotifier
             result = result.Replace(pattern, "", StringComparison.OrdinalIgnoreCase);
         }
 
-        return result.Trim();
+        return result.Trim().TrimStart(':').Trim();
     }
 }

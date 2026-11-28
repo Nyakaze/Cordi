@@ -53,6 +53,7 @@ public class DebugTab : ConfigTabBase
         return new List<(string Label, Action Draw)>
         {
             ("System",         DrawSystemSubTab),
+            ("Self-test",      DrawSelfTestSubTab),
             ("Simulators",     DrawSimulatorsSubTab),
             ("State",          DrawStateSubTab),
             ("Slash Commands", DrawSlashCommandsDebug),
@@ -72,6 +73,78 @@ public class DebugTab : ConfigTabBase
 
         DrawThroughputStats();
     }
+
+    private void DrawSelfTestSubTab()
+    {
+        bool unused = true;
+        theme.DrawPluginCardAuto(
+            id: "debug-selftest-card",
+            enabled: ref unused,
+            showCheckbox: false,
+            title: "Self-test",
+            drawContent: avail =>
+            {
+                var selfTest = plugin.SelfTest;
+
+                ImGui.TextColored(theme.MutedText, "Read-only checks against the running game: services, game data, databases, hooks, game memory, other plugins and Discord. Nothing is sent or changed.");
+                theme.SpacerY(1f);
+
+                if (theme.PrimaryButton("Run Self-test##debug-selftest-run", new Vector2(theme.Scaled(140f), 0)))
+                    selfTest.Run();
+
+                var results = selfTest.Results;
+                if (results.Count == 0) return;
+
+                ImGui.SameLine();
+                if (theme.SecondaryButton("Copy Report##debug-selftest-copy", new Vector2(theme.Scaled(120f), 0)))
+                    ImGui.SetClipboardText(SelfTestReport(results, selfTest.LastRun));
+
+                ImGui.SameLine();
+                var failed = results.Count(r => r.State == SelfTestState.Fail);
+                var warned = results.Count(r => r.State == SelfTestState.Warn);
+                var passed = results.Count(r => r.State == SelfTestState.Pass);
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(failed > 0 ? UiTheme.ColorDangerText : warned > 0 ? UiTheme.ColorWarningText : UiTheme.ColorSuccessText,
+                    $"{passed} passed, {warned} warnings, {failed} failed");
+                ImGui.SameLine();
+                ImGui.TextColored(theme.MutedText, $"at {selfTest.LastRun:HH:mm:ss}");
+
+                theme.SpacerY(1f);
+
+                float scale = ImGuiHelpers.GlobalScale;
+                using var table = ImRaii.Table("##selfTestTable", 4,
+                    ImGuiTableFlags.NoBordersInBody | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
+                if (!table) return;
+
+                ImGui.TableSetupColumn("Result", ImGuiTableColumnFlags.WidthFixed, 60f * scale);
+                ImGui.TableSetupColumn("Area", ImGuiTableColumnFlags.WidthFixed, 100f * scale);
+                ImGui.TableSetupColumn("Check", ImGuiTableColumnFlags.WidthFixed, 200f * scale);
+                ImGui.TableSetupColumn("Detail", ImGuiTableColumnFlags.WidthStretch);
+                ImGui.TableHeadersRow();
+
+                foreach (var result in results)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn(); ImGui.TextColored(SelfTestColor(result.State), result.State.ToString().ToUpperInvariant());
+                    ImGui.TableNextColumn(); ImGui.TextColored(theme.MutedText, result.Group);
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted(result.Name);
+                    ImGui.TableNextColumn(); ImGui.TextWrapped(result.Detail);
+                }
+            }
+        );
+    }
+
+    private Vector4 SelfTestColor(SelfTestState state) => state switch
+    {
+        SelfTestState.Pass => UiTheme.ColorSuccessText,
+        SelfTestState.Warn => UiTheme.ColorWarningText,
+        SelfTestState.Fail => UiTheme.ColorDangerText,
+        _ => theme.MutedText,
+    };
+
+    private static string SelfTestReport(IReadOnlyList<SelfTestResult> results, DateTime? ranAt) =>
+        $"Cordi self-test {ranAt:yyyy-MM-dd HH:mm:ss}{Environment.NewLine}" +
+        string.Join(Environment.NewLine, results.Select(r => $"[{r.State.ToString().ToUpperInvariant()}] {r.Group} / {r.Name}: {r.Detail}"));
 
     private void DrawSimulatorsSubTab()
     {

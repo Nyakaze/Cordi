@@ -132,7 +132,7 @@ public partial class ChatsTab
         var targetChannels = isTell ? forumChannels : textChannels;
 
         string currentId = plugin.Config.MappingCache.TryGetValue(chatType, out var cachedId) ? cachedId : string.Empty;
-        var mapping = plugin.Config.Chat.Mappings.FirstOrDefault(m => m.GameChatType == chatType);
+        var mapping = plugin.Config.Chat.MappingFor(chatType);
         bool hasChannel = mapping != null && !string.IsNullOrEmpty(mapping.DiscordChannelId);
 
         Row.Draw(
@@ -178,7 +178,7 @@ public partial class ChatsTab
             $"combo-{chatType}",
             currentId,
             targetChannels,
-            newId => ApplyMapping(chatType, newId, isTell),
+            newId => ApplyMapping(chatType, newId),
             showLabel: false,
             width: pickerWidth);
 
@@ -195,7 +195,7 @@ public partial class ChatsTab
                 restColor: theme.MutedText);
 
             if (create)
-                OpenCreateChannel(label, isTell, newId => ApplyMapping(chatType, newId, isTell));
+                OpenCreateChannel(label, isTell, newId => ApplyMapping(chatType, newId));
 
             return;
         }
@@ -221,41 +221,9 @@ public partial class ChatsTab
         plugin.Config.Save();
     }
 
-    private void ApplyMapping(XivChatType chatType, string newId, bool isTell)
+    private void ApplyMapping(XivChatType chatType, string newId)
     {
-        var mappings = plugin.Config.Chat.Mappings;
-
-        if (string.IsNullOrEmpty(newId))
-        {
-            var map = mappings.FirstOrDefault(m => m.GameChatType == chatType);
-            if (map != null)
-                mappings.Remove(map);
-
-            if (isTell)
-            {
-                var mapOut = mappings.FirstOrDefault(m => m.GameChatType == XivChatType.TellOutgoing);
-                if (mapOut != null)
-                    mappings.Remove(mapOut);
-            }
-        }
-        else
-        {
-            var map = mappings.FirstOrDefault(m => m.GameChatType == chatType);
-            if (map != null)
-                map.DiscordChannelId = newId;
-            else
-                mappings.Add(new ChannelMapping { GameChatType = chatType, DiscordChannelId = newId });
-
-            if (isTell)
-            {
-                var mapOut = mappings.FirstOrDefault(m => m.GameChatType == XivChatType.TellOutgoing);
-                if (mapOut != null)
-                    mapOut.DiscordChannelId = newId;
-                else
-                    mappings.Add(new ChannelMapping { GameChatType = XivChatType.TellOutgoing, DiscordChannelId = newId });
-            }
-        }
-
+        plugin.Config.Chat.SetMapping(chatType, newId);
         plugin.Config.Save();
     }
 

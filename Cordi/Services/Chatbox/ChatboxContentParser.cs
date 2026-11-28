@@ -173,6 +173,14 @@ public sealed class ChatboxContentParser
                 }
             }
 
+            if (cfg.EnableMentions && cfg.MentionWithoutAt && char.IsLetterOrDigit(c)
+                && resolver.TryMatchOwnWord(content, i, out var wordLength))
+            {
+                AddMention(content.Substring(i, wordLength), true);
+                i += wordLength;
+                continue;
+            }
+
             buffer.Append(c);
             i++;
         }
