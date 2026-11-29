@@ -5,8 +5,8 @@ using System.Text;
 using Cordi.Configuration;
 using Cordi.Core;
 using Cordi.Services.Chatbox;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.SubKinds;
-
 using Cordi.Services.Features;
 
 namespace Cordi.Services.Activity;
@@ -21,6 +21,7 @@ public sealed class EmoteTitleService : IDisposable
     private readonly EmoteLogService _emoteLog;
     private readonly Domain.LocalPlayerProvider _localPlayer;
     private readonly EmoteCounterStore _counters;
+    private readonly Dictionary<string, DateTime> _lastReaction = new();
 
     private bool _disposed;
 
@@ -99,6 +100,9 @@ public sealed class EmoteTitleService : IDisposable
 
         if (Match(settings.Rules, emoteId, direction, characterId) is not { } rule) return;
 
+        if (rule.ReactionEmoteId is { } reaction)
+            TryReact(rule, direction, instigator, EmoteCatalog.CommandFor(reaction), DateTime.UtcNow);
+
         var ids = rule.EmoteIds.Count > 0 ? rule.EmoteIds : new List<ushort> { emoteId };
 
         uint total = 0;
@@ -137,6 +141,31 @@ public sealed class EmoteTitleService : IDisposable
         {
             Log.Error(LogSource, "Failed to push the emote title", ex);
         }
+    }
+
+    internal bool TryReact(EmoteTitleRule rule, EmoteDirection direction, IPlayerCharacter sender, string command, DateTime now)
+    {
+        if (direction != EmoteDirection.Receiving) return false;
+        if (string.IsNullOrWhiteSpace(command) || !command.StartsWith('/')) return false;
+
+        if (Service.ObjectTable.LocalPlayer is not { } localPlayer) return false;
+        if (sender.GameObjectId == localPlayer.GameObjectId && !Settings.TrackSelfEmotes) return false;
+
+        if (Service.Condition[ConditionFlag.InCombat]) return false;
+        if (ChatboxPlayerActions.IsInInstance()) return false;
+        if (CordiPlugin.CinematicActive) return false;
+
+        var cooldown = TimeSpan.FromSeconds(Math.Clamp(rule.ReactionCooldownSeconds, 0, EmoteTitleRule.MaxReactionCooldownSeconds));
+
+        if (_lastReaction.TryGetValue(rule.Id, out var last) && now - last < cooldown)
+            return false;
+
+        _lastReaction[rule.Id] = now;
+
+        Log.Debug(LogSource, $"Reacting to {sender.Name} with {command} ({rule.Name})");
+        _emoteLog.PerformEmoteBack(sender.Name.ToString(), string.Empty, command, sender.GameObjectId);
+
+        return true;
     }
 
     private static string PartnerName(ulong targetId)

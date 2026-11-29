@@ -25,11 +25,15 @@ public class EmoteTitleSettings
 [Serializable]
 public class EmoteTitleRule
 {
+    public const int MaxReactionCooldownSeconds = 600;
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public bool Enabled { get; set; } = true;
     public string Name { get; set; } = "New Rule";
     public List<ushort> EmoteIds { get; set; } = new();
     public EmoteDirection Direction { get; set; } = EmoteDirection.Receiving;
+    public ushort? ReactionEmoteId { get; set; } = null;
+    public int ReactionCooldownSeconds { get; set; } = 10;
     public List<ulong> CharacterIds { get; set; } = new();
     public string Format { get; set; } = "Patted {total} times";
     public bool PrefixTitle { get; set; } = false;

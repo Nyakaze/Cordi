@@ -29,6 +29,7 @@ public partial class ActivityTab
         "{emote} the emote name, {player} the other person.";
 
     private List<DropdownItem>? emoteItems;
+    private List<DropdownItem>? reactionItems;
 
     private string? editingRuleId;
     private string emoteImportMessage = string.Empty;
@@ -44,6 +45,9 @@ public partial class ActivityTab
             Label = string.IsNullOrEmpty(entry.Command) ? entry.Name : $"{entry.Name}  {entry.Command}",
         })
         .ToList();
+
+    private IReadOnlyList<DropdownItem> ReactionItems => reactionItems ??=
+        EmoteItems.Prepend(new DropdownItem { Key = string.Empty, Label = "None" }).ToList();
 
     private void DrawEmotesPage()
     {
@@ -208,15 +212,18 @@ public partial class ActivityTab
     private string EmoteRuleSummary(EmoteTitleRule rule)
     {
         var direction = rule.Direction == EmoteDirection.Receiving ? "Received" : "Given";
+        var reaction = rule.Direction == EmoteDirection.Receiving && rule.ReactionEmoteId is { } id
+            ? $"  -  reacts with {EmoteCatalog.NameFor(id)}"
+            : string.Empty;
 
-        if (rule.EmoteIds.Count == 0) return $"{direction}  -  any emote";
+        if (rule.EmoteIds.Count == 0) return $"{direction}  -  any emote{reaction}";
 
         var names = rule.EmoteIds.Take(3).Select(EmoteCatalog.NameFor);
         var label = string.Join(", ", names);
 
         if (rule.EmoteIds.Count > 3) label += $" +{rule.EmoteIds.Count - 3}";
 
-        return $"{direction}  -  {label}";
+        return $"{direction}  -  {label}{reaction}";
     }
 
     private void DrawEmoteRuleEditor(EmoteTitleRule rule)
@@ -329,6 +336,9 @@ public partial class ActivityTab
                     },
                     rowWidth: innerWidth);
 
+                if (rule.Direction == EmoteDirection.Receiving)
+                    DrawEmoteReactionRow(rule, innerWidth);
+
                 DrawEmoteCharacterRow(rule, innerWidth);
 
                 theme.PopInputScope();
@@ -337,6 +347,48 @@ public partial class ActivityTab
 
         DrawEmoteFormatCard(rule);
         DrawEmoteRuleAppearanceCard(rule);
+    }
+
+    private void DrawEmoteReactionRow(EmoteTitleRule rule, float innerWidth)
+    {
+        Row.Draw(
+            id: $"activity-emote-{rule.Id}-reaction",
+            icon: FontAwesomeIcon.Reply,
+            iconColor: rule.ReactionEmoteId is null ? theme.MutedText : UiTheme.TilePink,
+            title: "React with",
+            subtitle: "Play this emote back at whoever triggered the rule. Skipped in combat, duties and cutscenes.",
+            controlWidth: 240f,
+            drawControl: (pos, width) =>
+            {
+                ImGui.SetCursorScreenPos(pos);
+                theme.OptionPicker(
+                    $"activity-emote-{rule.Id}-reaction-picker",
+                    rule.ReactionEmoteId?.ToString() ?? string.Empty,
+                    ReactionItems,
+                    key =>
+                    {
+                        rule.ReactionEmoteId = ushort.TryParse(key, out var id) ? id : null;
+                        Save();
+                    },
+                    width: width);
+            },
+            rowWidth: innerWidth);
+
+        if (rule.ReactionEmoteId is null) return;
+
+        DrawNumberRow(
+            $"activity-emote-{rule.Id}-reaction-cooldown",
+            FontAwesomeIcon.HourglassHalf,
+            UiTheme.TileTeal,
+            "Reaction cooldown",
+            rule.ReactionCooldownSeconds == 0
+                ? "Seconds between reactions. 0 reacts to every emote"
+                : $"Reacts at most once every {rule.ReactionCooldownSeconds} seconds. 0 reacts to every emote",
+            innerWidth,
+            0,
+            EmoteTitleRule.MaxReactionCooldownSeconds,
+            () => rule.ReactionCooldownSeconds,
+            value => rule.ReactionCooldownSeconds = value);
     }
 
     private void DrawEmoteCharacterRow(EmoteTitleRule rule, float innerWidth)
