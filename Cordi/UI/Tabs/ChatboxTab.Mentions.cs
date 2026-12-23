@@ -85,16 +85,6 @@ public partial class ChatboxTab
                 innerWidth, () => Cfg.FlashTitleOnMention, v => Cfg.FlashTitleOnMention = v);
 
             DrawToggleRow(
-                "chatbox-notify-mention", FontAwesomeIcon.CommentDots,
-                "Dalamud Notification on Mention", "Pops a Dalamud toast whenever you are mentioned.",
-                innerWidth, () => Cfg.NotifyOnMention, v => Cfg.NotifyOnMention = v);
-
-            DrawToggleRow(
-                "chatbox-notify-unread", FontAwesomeIcon.CommentAlt,
-                "Dalamud Notification on any Message", "Pops a Dalamud toast for every message.",
-                innerWidth, () => Cfg.NotifyOnUnread, v => Cfg.NotifyOnUnread = v);
-
-            DrawToggleRow(
                 "chatbox-sound-mention", FontAwesomeIcon.VolumeUp,
                 "Play Sound on Mention", "Plays a sound file when you are mentioned.",
                 innerWidth, () => Cfg.PlaySoundOnMention, v => Cfg.PlaySoundOnMention = v);

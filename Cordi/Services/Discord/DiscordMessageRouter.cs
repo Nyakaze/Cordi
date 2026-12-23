@@ -7,12 +7,14 @@ using System.Threading.Tasks;
 using Cordi.Core;
 using Cordi.Domain;
 using Crovus.Models;
+using Cordi.Configuration;
 
 namespace Cordi.Services.Discord;
 
 public class DiscordMessageRouter
 {
     private const string LogSource = "Relay";
+    private const string RelayFailedTitle = "Discord reply not sent";
     private const int MaxRelayLength = 400;
     private const int MaxRehostBytes = 10 * 1024 * 1024;
 
@@ -26,6 +28,7 @@ public class DiscordMessageRouter
     private readonly Send.DiscordSender _sender;
     private readonly LocalPlayerProvider _localPlayer;
     private readonly CharacterStore _characters;
+    private readonly NotificationManager _notifications;
 
     public DiscordMessageRouter(
         Configuration.Configuration config,
@@ -35,7 +38,8 @@ public class DiscordMessageRouter
         Lazy<Chatbox.ChatboxService> chatbox,
         Send.DiscordSender sender,
         LocalPlayerProvider localPlayer,
-        CharacterStore characters)
+        CharacterStore characters,
+        NotificationManager notifications)
     {
         _config = config;
         Log = log;
@@ -45,6 +49,7 @@ public class DiscordMessageRouter
         _sender = sender;
         _localPlayer = localPlayer;
         _characters = characters;
+        _notifications = notifications;
     }
 
     private string ParseForGame(DiscordMessage message, bool translateEmoji)
@@ -172,6 +177,13 @@ public class DiscordMessageRouter
 
         if (string.IsNullOrWhiteSpace(content)) return false;
 
+        if (!Service.ClientState.IsLoggedIn)
+        {
+            Log.Warning(LogSource, $"{failed()}: not logged in");
+            _notifications.Add(PopupKind.RelayFailed, RelayFailedTitle, $"{failed()}: not logged in", CordiNotificationType.Error);
+            return false;
+        }
+
         try
         {
             await send(content);
@@ -179,10 +191,12 @@ public class DiscordMessageRouter
         catch (Exception ex)
         {
             Log.Error(LogSource, failed(), ex);
+            _notifications.Add(PopupKind.RelayFailed, RelayFailedTitle, $"{failed()}: {ex.Message}", CordiNotificationType.Error);
             return false;
         }
 
         Log.Info(LogSource, succeeded(content));
+        _notifications.Add(PopupKind.RelaySent, "Discord reply sent", succeeded(content), CordiNotificationType.Success);
 
         if (!hasAttachments || rehosted != null) await DeleteAsync(message);
         return true;

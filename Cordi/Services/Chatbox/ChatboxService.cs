@@ -88,7 +88,7 @@ public sealed partial class ChatboxService : IDisposable
         Emotes = new ChatboxEmoteLibrary(Database, () => config.Chatbox.SeenEmoteLimit);
         Giphy = new GiphyClient(configDirectory, () => config.Chatbox.GiphyApiKey, log);
         _sequence = Store.HighestSeq();
-        Translator = new TranslationService(configDirectory, () => config.Translation, log);
+        Translator = new TranslationService(configDirectory, () => config.Translation, log, notifications);
         XivimLogs = new XivimLogImporter(config, log);
 
         RebuildChannels();

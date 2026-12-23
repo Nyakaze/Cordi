@@ -388,7 +388,7 @@ public sealed partial class ChatboxService
 
         if (announceConversation && IsConversationId(target.Id)) NotifyConversation(target, entry, isActive);
 
-        if (notify && !entry.IsSelf && !target.Config.MuteNotifications)
+        if (notify && !entry.IsSelf)
             Notify(target, entry, isActive);
     }
 
@@ -396,22 +396,21 @@ public sealed partial class ChatboxService
     {
         if (isActive) return;
 
-        if (entry.MentionsMe && Config.NotifyOnMention)
+        var channelId = target.Id;
+        var message = $"{entry.AuthorName}: {Excerpt(entry.RawContent, 80)}";
+        var popupOnMessage = IsConversationId(channelId)
+            ? Config.Conversations.PopupOnMessage
+            : target.Config.PopupOnMessage;
+
+        if (!entry.MentionsMe || !_notifications.Add(PopupKind.Mention, $"{target.Config.Name} — mention", message,
+                onClick: () => OpenChannel(channelId), group: channelId))
         {
-            _notifications.Add(
-                $"{target.Config.Name} — mention",
-                $"{entry.AuthorName}: {Excerpt(entry.RawContent, 80)}",
-                CordiNotificationType.Info);
-        }
-        else if (Config.NotifyOnUnread)
-        {
-            _notifications.Add(
-                target.Config.Name,
-                $"{entry.AuthorName}: {Excerpt(entry.RawContent, 80)}",
-                CordiNotificationType.Info);
+            if (popupOnMessage)
+                _notifications.Add(PopupKind.ChannelMessage, target.Config.Name, message,
+                    onClick: () => OpenChannel(channelId), group: channelId);
         }
 
-        if (entry.MentionsMe && Config.PlaySoundOnMention)
+        if (entry.MentionsMe && Config.PlaySoundOnMention && !target.Config.MuteNotifications)
             PlayMentionSound();
     }
 

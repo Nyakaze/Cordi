@@ -32,6 +32,7 @@ public sealed partial class ConfigWindow : Window, IDisposable
     private ActivityTab activityTab;
     private PartyRadarTab partyRadarTab;
     private SettingsTab settingsTab;
+    private NotificationsTab notificationsTab;
     private WatchersTab watchersTab;
     private SlashCommandsTab slashCommandsTab;
     private ChatboxTab chatboxTab;
@@ -57,6 +58,7 @@ public sealed partial class ConfigWindow : Window, IDisposable
 #endif
         partyRadarTab = new PartyRadarTab(plugin, theme);
         settingsTab = new SettingsTab(plugin, theme);
+        notificationsTab = new NotificationsTab(plugin, theme);
         watchersTab = new WatchersTab(plugin, theme);
         slashCommandsTab = new SlashCommandsTab(plugin, theme);
         chatboxTab = new ChatboxTab(plugin, theme);

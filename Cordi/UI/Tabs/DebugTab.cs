@@ -1128,11 +1128,6 @@ public class DebugTab : ConfigTabBase
                                         if (ImGui.IsItemClicked())
                                         {
                                             ImGui.SetClipboardText(url);
-                                            plugin.NotificationManager.Add(
-                                                "Cordi",
-                                                "Avatar URL copied to clipboard",
-                                                CordiNotificationType.Success
-                                            );
                                         }
                                         if (ImGui.IsItemHovered())
                                         {

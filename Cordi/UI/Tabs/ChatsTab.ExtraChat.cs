@@ -153,7 +153,7 @@ public partial class ChatsTab
         if (theme.SecondaryButton("Sync from ExtraChat", new Vector2(buttonWidth, buttonHeight)))
         {
             int count = extraChatService.SyncFromExtraChat();
-            plugin.NotificationManager.Add("ExtraChat Sync", $"Synced {count} channels from ExtraChat.", CordiNotificationType.Success);
+            plugin.NotificationManager.Add(Cordi.Configuration.PopupKind.ExtraChatSynced, "ExtraChat Sync", $"Synced {count} channels from ExtraChat.", CordiNotificationType.Success);
         }
 
         ImGui.SetCursorScreenPos(new Vector2(basePos.X + buttonWidth + gap, basePos.Y));

@@ -24,7 +24,7 @@ public static class DebugPacketHandler
         {
             config.ExtraChatMappings[label] = new Configuration.ExtraChatConnection();
             CordiPlugin.Plugin.Config.Save();
-            CordiPlugin.Plugin.NotificationManager.Add("New Channel Discovered!", $"Found ExtraChat channel: {label}. Go to Chat settings to map it.", Cordi.Services.CordiNotificationType.Info);
+            CordiPlugin.Plugin.NotificationManager.Add(Cordi.Configuration.PopupKind.ExtraChatDiscovered, "New Channel Discovered!", $"Found ExtraChat channel: {label}. Go to Chat settings to map it.", Cordi.Services.CordiNotificationType.Info);
         }
         if (config.ExtraChatMappings.TryGetValue(label, out var connection) && !string.IsNullOrEmpty(connection.DiscordChannelId))
         {

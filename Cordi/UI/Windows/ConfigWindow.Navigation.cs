@@ -31,6 +31,7 @@ public static class PageIds
     public const string PartyRadar = "party";
     public const string SlashCommands = "slash";
     public const string Settings = "settings";
+    public const string Notifications = "notifications";
     public const string Debug = "debug";
     public const string Logs = "logs";
 }
@@ -199,6 +200,7 @@ public sealed partial class ConfigWindow
         var system = new List<NavItem>
         {
             MakeItem(PageIds.Settings, "Settings", FontAwesomeIcon.Cog, settingsTab.Draw),
+            MakeItem(PageIds.Notifications, "Notifications", FontAwesomeIcon.Bell, notificationsTab.Draw),
         };
 
 #if DEBUG || CORDI_DEV
@@ -264,6 +266,7 @@ public sealed partial class ConfigWindow
         PageIds.PartyRadar => partyRadarTab,
         PageIds.SlashCommands => slashCommandsTab,
         PageIds.Settings => settingsTab,
+        PageIds.Notifications => notificationsTab,
 #if DEBUG || CORDI_DEV
         PageIds.Debug => debugTab,
 #endif

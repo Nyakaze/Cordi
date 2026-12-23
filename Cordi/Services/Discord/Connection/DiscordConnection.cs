@@ -63,6 +63,10 @@ public sealed class DiscordConnection : IAsyncDisposable
 
     public PresenceTracker? Presences => _client?.Presences;
 
+    public GatewayState? State => _client?.State;
+
+    public string? LastFatalError { get; private set; }
+
     public event Func<ReadyEvent, Task>? Ready;
 
     public void Register<TEvent>(Func<TEvent, CancellationToken, Task> handler) where TEvent : DiscordEvent
@@ -78,6 +82,8 @@ public sealed class DiscordConnection : IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         var token = _config.Discord.BotToken;
+
+        LastFatalError = null;
 
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -121,6 +127,7 @@ public sealed class DiscordConnection : IAsyncDisposable
         }
         catch (Exception ex)
         {
+            LastFatalError = Describe(ex);
             Log.Error(LogSource, $"Bot connection failed: {Describe(ex)}");
             _config.Discord.BotStarted = false;
             await TeardownAsync();
@@ -205,6 +212,7 @@ public sealed class DiscordConnection : IAsyncDisposable
         }
         catch (Exception ex)
         {
+            LastFatalError = Describe(ex);
             Log.Error(LogSource, $"Gateway loop faulted: {Describe(ex)}");
         }
     }

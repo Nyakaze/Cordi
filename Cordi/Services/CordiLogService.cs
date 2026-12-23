@@ -57,7 +57,11 @@ public sealed class CordiLogService
         }
 
         Forward(source, level, text, exception);
+
+        if (level == CordiLogLevel.Error) ErrorLogged?.Invoke(entry);
     }
+
+    public event Action<CordiLogEntry>? ErrorLogged;
 
     public void Debug(string source, string message, bool mute = false) =>
         Log(source, CordiLogLevel.Debug, message, mute: mute);

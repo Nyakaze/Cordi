@@ -56,6 +56,20 @@ public sealed partial class ChatboxService
         return general;
     }
 
+    public void OpenChannel(string id)
+    {
+        if (GetChannel(id) == null) return;
+
+        if (IsConversationDetached(id))
+        {
+            _conversationWindows.Value?.Focus(id);
+            return;
+        }
+
+        SetActiveChannel(id);
+        if (_window.Value is { } window) window.IsOpen = true;
+    }
+
     public void RemoveChannel(string id)
     {
         if (Config.Channels.RemoveAll(c => c.Id == id) == 0) return;

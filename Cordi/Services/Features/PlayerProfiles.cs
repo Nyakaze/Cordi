@@ -57,7 +57,7 @@ public static class PlayerProfiles
             if (string.IsNullOrEmpty(id))
             {
                 await Service.Framework.RunOnFrameworkThread(() =>
-                    plugin.NotificationManager.Add("Tomestone", $"Could not find {target.Name} on the Lodestone.", CordiNotificationType.Warning));
+                    plugin.NotificationManager.Add(Cordi.Configuration.PopupKind.Lodestone, "Tomestone", $"Could not find {target.Name} on the Lodestone.", CordiNotificationType.Warning));
                 return;
             }
 

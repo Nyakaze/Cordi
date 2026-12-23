@@ -57,10 +57,30 @@ public sealed class TranslationService : IDisposable
 
     private bool _disposed;
 
-    public TranslationService(string configDirectory, Func<TranslationConfig> config, CordiLogService log)
+    private readonly NotificationManager? _notifications;
+    private const int FailuresBeforeNotice = 5;
+    private int _failuresInARow;
+
+    public void RecordOutcome(bool success)
+    {
+        if (success)
+        {
+            _failuresInARow = 0;
+            return;
+        }
+
+        if (++_failuresInARow != FailuresBeforeNotice) return;
+
+        _notifications?.Add(PopupKind.TranslationFailing, "Translation",
+            "Translation is failing — check your provider settings", CordiNotificationType.Warning);
+    }
+
+    public TranslationService(string configDirectory, Func<TranslationConfig> config, CordiLogService log,
+        NotificationManager? notifications = null)
     {
         _config = config;
         _log = log;
+        _notifications = notifications;
 
         _http = CreateClient(RequestTimeoutSeconds);
         _cache = new TranslationCache(configDirectory, () => config().CacheSize, log);
@@ -323,6 +343,8 @@ public sealed class TranslationService : IDisposable
 
                     var result = await RequestAsync(request, forced, _cancellation.Token).ConfigureAwait(false);
 
+                    RecordOutcome(result.Success);
+
                     if (!result.Success)
                     {
                         state = TranslationState.Failed;
@@ -359,6 +381,7 @@ public sealed class TranslationService : IDisposable
             state = TranslationState.Failed;
             Stats.Failed++;
             _log.Log(LogSource, CordiLogLevel.Warning, "Failed to translate a message", ex);
+            RecordOutcome(false);
         }
         finally
         {

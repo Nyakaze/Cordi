@@ -70,6 +70,7 @@ public class ConversationSettings
     public string XivimLogFolder { get; set; } = string.Empty;
 
     public bool MuteNotifications { get; set; }
+    public bool PopupOnMessage { get; set; }
     public bool MuteGameSound { get; set; }
     public bool TreatAllAsMention { get; set; }
 

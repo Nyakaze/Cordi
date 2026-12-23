@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Cordi.Domain;
 using Dalamud.Game.Text;
+using Newtonsoft.Json;
 
 namespace Cordi.Configuration;
 
@@ -92,6 +93,7 @@ public class ChatboxChannelConfig
     public string ExtraChatChannel { get; set; } = string.Empty;
 
     public bool MuteNotifications { get; set; }
+    public bool PopupOnMessage { get; set; }
     public bool MuteGameSound { get; set; }
     public bool TreatAllAsMention { get; set; }
 
@@ -191,8 +193,12 @@ public class ChatboxConfig : IWindowChromeConfig
     public bool HideMediaLinks { get; set; } = true;
     public bool OutlineLinks { get; set; } = true;
 
-    public bool NotifyOnMention { get; set; } = true;
-    public bool NotifyOnUnread { get; set; }
+    [JsonProperty("NotifyOnMention", NullValueHandling = NullValueHandling.Ignore)]
+    public bool? LegacyNotifyOnMention { get; set; }
+
+    [JsonProperty("NotifyOnUnread", NullValueHandling = NullValueHandling.Ignore)]
+    public bool? LegacyNotifyOnUnread { get; set; }
+
     public bool PlaySoundOnMention { get; set; }
     public string MentionSoundPath { get; set; } = string.Empty;
     public float MentionSoundVolume { get; set; } = 0.6f;

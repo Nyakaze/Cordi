@@ -79,10 +79,12 @@ internal static class ServiceRegistration
         services.AddSingleton<TomestoneService>();
         services.AddSingleton<DiscordEmbedFactory>();
         services.AddSingleton<DiscordConnection>();
+        services.AddSingleton<Cordi.Services.Discord.Connection.BotStatusNotifier>();
         services.AddSingleton<AdvertisementFilterService>();
         services.AddSingleton<DiscordWebhookService>();
         services.AddSingleton<DiscordChannelProjection>();
-        services.AddSingleton(sp => new DiscordSendQueue(sp.GetRequiredService<CordiLogService>()));
+        services.AddSingleton(sp => new DiscordSendQueue(sp.GetRequiredService<CordiLogService>(),
+            notifications: sp.GetRequiredService<NotificationManager>()));
         services.AddSingleton<DiscordSender>();
         services.AddSingleton<DiscordMessageRouter>();
         services.AddSingleton<DiscordEventPump>();

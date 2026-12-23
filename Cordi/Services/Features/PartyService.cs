@@ -12,6 +12,7 @@ using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using Dalamud.Game.ClientState.Conditions;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
+using Cordi.Configuration;
 
 namespace Cordi.Services.Features;
 
@@ -202,6 +203,7 @@ public class PartyService
             if (currentPartyMembers.Count < 8 && newMembers.Count == 8)
             {
                 Log.Info(LogSource, "Party is full (8/8)");
+                notificationService.Add(PopupKind.PartyFull, "Party", "The party is full (8/8)", CordiNotificationType.Success);
                 if (_config.Party.NotifyFull)
                     Log.FireAndForget(SendDiscordNotificationAsync("Party Full", "The party is now full (8/8)!", 0x7289DA), LogSource, "Party full notice failed");
 
@@ -230,20 +232,28 @@ public class PartyService
         }
     }
 
+    private static bool IsLocalPlayer(string name, string world)
+    {
+        var localPlayer = Service.ObjectTable.LocalPlayer;
+        return localPlayer?.Name?.TextValue is { } ownName
+               && name == ownName
+               && (world == "Unknown" || world == localPlayer.HomeWorld.Value.Name.ToString());
+    }
+
     private async Task NotifyJoin(string name, string world, uint classJobId, int count)
     {
         try
         {
+            var isSelf = IsLocalPlayer(name, world);
+            if (!isSelf)
+                notificationService.Add(PopupKind.PartyMember, "Party", $"{name}@{world} joined ({count}/8)");
+
             if (!_config.Party.NotifyJoin) return;
 
-            if (!_config.Party.IncludeSelf)
+            if (!_config.Party.IncludeSelf && isSelf)
             {
-                var localPlayer = Service.ObjectTable.LocalPlayer;
-                if (localPlayer != null && name == localPlayer.Name.TextValue && (world == "Unknown" || world == localPlayer.HomeWorld.Value.Name.ToString()))
-                {
-                    Log.Debug(LogSource, $"Skipping notification for self: {name}@{world}");
-                    return;
-                }
+                Log.Debug(LogSource, $"Skipping notification for self: {name}@{world}");
+                return;
             }
 
             var classJobSheet = Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>();
@@ -377,8 +387,6 @@ public class PartyService
     {
         try
         {
-            if (!_config.Party.NotifyLeave) return;
-
             string name = "Unknown";
             string world = "Unknown";
             if (memberCache.TryGetValue(id, out var info))
@@ -388,14 +396,16 @@ public class PartyService
                 memberCache.Remove(id);
             }
 
-            if (!_config.Party.IncludeSelf)
+            var isSelf = IsLocalPlayer(name, world);
+            if (!isSelf)
+                notificationService.Add(PopupKind.PartyMember, "Party", $"{name}@{world} left ({count}/8)");
+
+            if (!_config.Party.NotifyLeave) return;
+
+            if (!_config.Party.IncludeSelf && isSelf)
             {
-                var localPlayer = Service.ObjectTable.LocalPlayer;
-                if (localPlayer != null && name == localPlayer.Name.TextValue && (world == "Unknown" || world == localPlayer.HomeWorld.Value.Name.ToString()))
-                {
-                    Log.Debug(LogSource, $"Skipping leave notification for self: {name}@{world}");
-                    return;
-                }
+                Log.Debug(LogSource, $"Skipping leave notification for self: {name}@{world}");
+                return;
             }
 
             var message = $"**{name}@{world}** has left the party. ({count}/8)";

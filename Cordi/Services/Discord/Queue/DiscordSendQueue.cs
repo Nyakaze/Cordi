@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
 using Cordi.Core;
+using Cordi.Configuration;
 
 namespace Cordi.Services.Discord.Queue;
 
@@ -41,11 +42,18 @@ public class DiscordSendQueue : IDisposable
 
     private const string LogSource = "DiscordQueue";
 
-    public DiscordSendQueue(CordiLogService log, int maxPending = MaxPendingDefault)
+    private readonly NotificationManager? _notifications;
+
+    public DiscordSendQueue(CordiLogService log, int maxPending = MaxPendingDefault, NotificationManager? notifications = null)
     {
         Log = log;
         _maxPending = maxPending;
+        _notifications = notifications;
     }
+
+    private void ReportFailure() =>
+        _notifications?.Add(PopupKind.DiscordSendFailed, "Discord", "Messages failed to send to Discord",
+            CordiNotificationType.Warning);
 
     public void Start()
     {
@@ -63,6 +71,7 @@ public class DiscordSendQueue : IDisposable
         {
             Interlocked.Increment(ref _dropped);
             Log.Warning(LogSource, $"Dropped '{op.Description}' — queue full ({_maxPending})");
+            ReportFailure();
             return false;
         }
 
@@ -159,6 +168,7 @@ public class DiscordSendQueue : IDisposable
             {
                 Interlocked.Increment(ref _failed);
                 Log.Error(LogSource, $"'{op.Description}' failed permanently after {op.Attempts} attempt(s)", ex);
+                ReportFailure();
                 Abandon(op, ex);
             }
         }

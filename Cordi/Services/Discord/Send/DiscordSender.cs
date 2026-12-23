@@ -372,7 +372,7 @@ public sealed class DiscordSender
             $"Started conversation with {correspondentName}");
 
         _characters.SetThread(correspondentName, post.Id.ToString());
-        _notifications.Add("New Conversation!", $"Created Channel for: {correspondentName}",
+        _notifications.Add(Cordi.Configuration.PopupKind.TellThreadCreated, "New Conversation!", $"Created Channel for: {correspondentName}",
             CordiNotificationType.Success);
 
         Log.Info(LogSource, $"Created forum post '{correspondentName}' ({post.Id}) in forum {forumId}");

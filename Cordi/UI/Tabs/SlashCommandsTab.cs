@@ -164,6 +164,7 @@ public partial class SlashCommandsTab : ConfigTabBase
         if (enabled && command.IsEnabled == false && EnabledCount >= DiscordSlashCommandService.MaxUserCommands)
         {
             plugin.NotificationManager.Add(
+                Cordi.Configuration.PopupKind.SlashCommands,
                 "Slash Commands",
                 $"Command limit reached ({DiscordSlashCommandService.MaxUserCommands}). Disable another command first.",
                 CordiNotificationType.Warning);
@@ -236,7 +237,7 @@ public partial class SlashCommandsTab : ConfigTabBase
     }
 
     private void Notify(string message, CordiNotificationType type) =>
-        plugin.NotificationManager.Add("Slash Commands", message, type);
+        plugin.NotificationManager.Add(Cordi.Configuration.PopupKind.SlashCommands, "Slash Commands", message, type);
 
     private void RunInBackground(Func<Task> work, Func<Exception, string> failure,
         CordiNotificationType failureType = CordiNotificationType.Warning) =>

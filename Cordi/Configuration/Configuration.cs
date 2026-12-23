@@ -33,6 +33,7 @@ public class Configuration : IPluginConfiguration
     public AudioConfig Audio { get; set; } = new();
     public ThroughputStats Stats { get; set; } = new();
     public SlashCommandConfig SlashCommands { get; set; } = new();
+    public NotificationConfig Notifications { get; set; } = new();
     public bool LogsTabVisible { get; set; }
     public HashSet<string> CollapsedNavSections { get; set; } = new();
 
@@ -98,6 +99,7 @@ public class Configuration : IPluginConfiguration
         MigrateCombinedLayout();
         MigrateRowLayouts();
         MigrateChannelSendTypes();
+        MigrateNotifications();
         MigrateVersion();
         Translation.Normalize();
         BuildCache();
@@ -392,6 +394,26 @@ public class Configuration : IPluginConfiguration
             AdvertisementFilter.RestoreDefaults();
 
         Version = CurrentVersion;
+        Save();
+    }
+
+    private void MigrateNotifications()
+    {
+        if (Chatbox.LegacyNotifyOnMention == null && Chatbox.LegacyNotifyOnUnread == null) return;
+
+        if (Chatbox.LegacyNotifyOnMention == false)
+            Notifications.Set(PopupKind.Mention, false);
+
+        if (Chatbox.LegacyNotifyOnUnread == true)
+        {
+            foreach (var channel in Chatbox.Channels)
+                channel.PopupOnMessage = true;
+
+            Chatbox.Conversations.PopupOnMessage = true;
+        }
+
+        Chatbox.LegacyNotifyOnMention = null;
+        Chatbox.LegacyNotifyOnUnread = null;
         Save();
     }
 

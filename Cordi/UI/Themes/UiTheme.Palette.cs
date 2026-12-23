@@ -124,6 +124,13 @@ public sealed partial class UiTheme
     private const float ActionsColumnWidth = 80f;
     private const float CollapsableHeaderHeight = 35f;
 
+    public const float PopupIconBox = 28f;
+    public const float PopupCloseBox = 16f;
+    public const float PopupAccentBarWidth = 4f;
+    public const float PopupProgressHeight = 3f;
+    public const float PopupRadiusMul = 1.4f;
+    public const float PopupStackGap = 8f;
+    public const float PopupPeek = 7f;
     public const float SidebarWidth = 210f;
     public const float NavItemHeight = 36f;
     public const float NavIconColumnEm = 1.25f;

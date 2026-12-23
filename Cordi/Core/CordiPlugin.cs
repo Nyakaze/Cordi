@@ -77,6 +77,7 @@ public class CordiPlugin : IDalamudPlugin
     public CharacterStore Characters { get; private set; } = null!;
     public LocalPlayerProvider LocalPlayer { get; private set; } = null!;
     public DiscordConnection DiscordConnection { get; private set; } = null!;
+    private Cordi.Services.Discord.Connection.BotStatusNotifier? _botStatus;
     public DiscordSetupService DiscordSetup { get; private set; } = null!;
     public DiscordEventPump DiscordDispatcher { get; private set; } = null!;
     public DiscordPresenceWatcher PresenceWatcher { get; private set; } = null!;
@@ -178,6 +179,7 @@ public class CordiPlugin : IDalamudPlugin
         EmoteTitles = _provider.GetRequiredService<EmoteTitleService>();
 
         DiscordConnection = _provider.GetRequiredService<DiscordConnection>();
+        _botStatus = _provider.GetRequiredService<Cordi.Services.Discord.Connection.BotStatusNotifier>();
         DiscordDispatcher = _provider.GetRequiredService<DiscordEventPump>();
         DiscordDispatcher.Bind();
         PresenceWatcher = _provider.GetRequiredService<DiscordPresenceWatcher>();
@@ -221,6 +223,8 @@ public class CordiPlugin : IDalamudPlugin
         this.commandManager = _provider.GetRequiredService<CordiCommandManager<CordiPlugin>>();
 
         LogService.Info("Plugin", "Cordi plugin loading");
+        NotificationManager.AnnounceVersion(PluginInterface.Manifest.AssemblyVersion.ToString(), OpenConfigUi);
+        LogService.ErrorLogged += OnErrorLogged;
         LogService.FireAndForget(Task.Run(Lodestone.InitializeAsync), "Lodestone", "Lodestone setup failed");
         LogService.FireAndForget(Task.Run(Cordi.Services.Chatbox.ChatboxContentParser.WarmItemNames), "Chatbox", "Item name lookup failed to load");
         LogService.FireAndForget(Task.Run(DiscordConnection.StartAsync), "Discord", "The bot could not be started");
@@ -248,6 +252,17 @@ public class CordiPlugin : IDalamudPlugin
 
         windowSystem.Draw();
         NotificationManager.Draw();
+    }
+
+    private void OnErrorLogged(CordiLogEntry entry) =>
+        NotificationManager.Add(Cordi.Configuration.PopupKind.ErrorsLogged, "Cordi", "Errors were logged",
+            CordiNotificationType.Error, OpenLogs);
+
+    private void OpenLogs()
+    {
+        IsLogsTabVisible = true;
+        configWindow.Navigate(PageIds.Logs);
+        configWindow.IsOpen = true;
     }
 
     public void OpenConfigUi()
@@ -343,6 +358,7 @@ public class CordiPlugin : IDalamudPlugin
         Visibility?.OnFrameworkUpdate();
         Chatbox?.OnFrameworkUpdate();
         EmoteTitles?.OnFrameworkUpdate();
+        _botStatus?.Update();
         Config.FlushPendingSave(DateTime.UtcNow);
 
         bool ctrl = Service.KeyState[0x11];
@@ -433,6 +449,7 @@ public class CordiPlugin : IDalamudPlugin
         Service.PluginInterface.UiBuilder.OpenMainUi -= this.ToggleConfigUI;
 
         Service.Chat.ChatMessageUnhandled -= ChatOnChatMessage;
+        LogService.ErrorLogged -= OnErrorLogged;
         Service.Chat.ChatMessage -= ChatOnSuppressibleMessage;
         Service.ClientState.Login -= OnLoginEvent;
         Service.ClientState.Logout -= OnLogoutEvent;

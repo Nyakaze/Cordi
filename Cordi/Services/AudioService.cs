@@ -135,6 +135,7 @@ public sealed class AudioService
         missingDeviceReported = true;
         Log.Warning(LogSource, "Configured output device is unavailable, falling back to the primary sound driver");
         _notifications.Add(
+            Cordi.Configuration.PopupKind.AudioDevice,
             "Audio device unavailable",
             "The selected output device was not found. Falling back to the primary sound driver.",
             CordiNotificationType.Warning);
