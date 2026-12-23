@@ -45,6 +45,23 @@ public sealed partial class ChatboxSurface
         _pendingToken = null;
     }
 
+    private void RestoreFailedTell(string channelId)
+    {
+        if (Chatbox.TakeFailedTell(channelId) is not { } failed || _input.Length > 0) return;
+
+        _replyTarget = failed.Reply;
+
+        if (!_inputWasActive)
+        {
+            _input = failed.Text;
+            return;
+        }
+
+        _pendingToken = failed.Text;
+        _pendingStart = 0;
+        _pendingLength = 0;
+    }
+
     private void PersistDraftWhenIdle()
     {
         if (!Config.KeepDraftPerChannel || Drafts.ChannelId == null) return;

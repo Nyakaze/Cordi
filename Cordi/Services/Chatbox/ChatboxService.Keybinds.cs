@@ -74,6 +74,7 @@ public sealed partial class ChatboxService
         if (_disposed || !Config.Enabled) return false;
         if (valueCount != ChatLogActivateValueCount || values == null) return false;
         if (values->UInt is not (ChatLogActivatePlain or ChatLogActivateWithText)) return false;
+        if (ConsumeTellActivation()) return true;
         if (!ShouldClaimChatActivation(out var window)) return false;
 
         RevealDuringCinematic();

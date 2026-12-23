@@ -67,6 +67,7 @@ public sealed partial class ChatboxSurface
     private void DrawInputBarContent(ChatboxChannelState channel)
     {
         SwitchDraft(channel.Id);
+        RestoreFailedTell(channel.Id);
 
         if (_replyTarget != null && Config.EnableReplies) DrawReplyStrip();
 

@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cordi.Configuration;
+using Cordi.Packets.Handler.Chat;
 using Dalamud.Game.Text;
 using FFXIVClientStructs.FFXIV.Client.UI;
 
 namespace Cordi.Services.Chatbox;
+
+public sealed record FailedTell(string Text, ChatboxReplyRef? Reply);
 
 public sealed partial class ChatboxService
 {
@@ -39,6 +42,11 @@ public sealed partial class ChatboxService
     private string _recentTellChannelId = string.Empty;
     private string _recentTellName = string.Empty;
     private DateTime _recentTellStamp = DateTime.MinValue;
+
+    private SentTell? _sentTell;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, FailedTell> _failedTells = new(StringComparer.Ordinal);
+
+    private sealed record SentTell(string ChannelId, string Name, FailedTell Content, DateTime Stamp);
 
     private ConversationSettings ConversationSettings => Config.Conversations;
 
@@ -377,6 +385,8 @@ public sealed partial class ChatboxService
 
     private void HandleTellFailure(string text)
     {
+        RestoreSentTell(text);
+
         var channelId = _recentTellChannelId;
         var name = _recentTellName;
         var stamp = _recentTellStamp;
@@ -392,6 +402,44 @@ public sealed partial class ChatboxService
         PostConversationSystemMessage(channelId, text);
     }
 
+    private void RememberSentTell(ChatboxChannelState channel, string text, ChatboxReplyRef? reply)
+    {
+        if (text.Length == 0) return;
+
+        string? target;
+        if (text[0] == '/') PartyFinderTells.TryParse(text, out target, out _);
+        else if (IsConversationId(channel.Id)) target = ConversationTargetFor(channel);
+        else target = IsTellChannel(channel) ? ResolveTellTarget(channel, reply) : null;
+
+        if (string.IsNullOrEmpty(target)) return;
+
+        _sentTell = new SentTell(channel.Id, target.Split('@')[0], new FailedTell(text, reply), DateTime.UtcNow);
+    }
+
+    private void RefreshSentTell(string name)
+    {
+        if (_sentTell is { } sent && string.Equals(sent.Name, name, StringComparison.OrdinalIgnoreCase))
+            _sentTell = sent with { Stamp = DateTime.UtcNow };
+    }
+
+    private void RestoreSentTell(string error)
+    {
+        if (_sentTell is not { } sent || !IsTellFailure(error, sent.Name)) return;
+
+        _sentTell = null;
+        if (DateTime.UtcNow - sent.Stamp > TellFailureWindow) return;
+
+        _failedTells[sent.ChannelId] = sent.Content;
+
+        if (string.Equals(sent.ChannelId, _recentTellChannelId, StringComparison.Ordinal)) return;
+        if (GetChannel(sent.ChannelId)?.Config.GameChatTypes.Contains(XivChatType.ErrorMessage) == true) return;
+
+        PostConversationSystemMessage(sent.ChannelId, error);
+    }
+
+    public FailedTell? TakeFailedTell(string channelId) =>
+        _failedTells.TryRemove(channelId, out var failed) ? failed : null;
+
     private static bool IsTellFailure(string text, string name)
     {
         if (text.Length == 0) return false;
@@ -405,13 +453,15 @@ public sealed partial class ChatboxService
             return true;
 
         const string prefix = "Message to ";
-        const string suffix = " could not be sent.";
+        const string failure = " could not be sent.";
 
         if (name.Length == 0) return false;
         if (!text.StartsWith(prefix, StringComparison.Ordinal)) return false;
-        if (!text.EndsWith(suffix, StringComparison.Ordinal)) return false;
 
-        return text[prefix.Length..^suffix.Length]
+        var end = text.IndexOf(failure, StringComparison.Ordinal);
+        if (end < prefix.Length) return false;
+
+        return text[prefix.Length..end]
             .Trim()
             .StartsWith(name, StringComparison.OrdinalIgnoreCase);
     }

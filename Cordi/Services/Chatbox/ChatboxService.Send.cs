@@ -117,6 +117,8 @@ public sealed partial class ChatboxService
         var channel = GetChannel(channelId);
         if (channel == null) return;
 
+        RememberSentTell(channel, text, reply);
+
         if (text.Length > 0 && text[0] == '/')
         {
             SendGameCommand(text);

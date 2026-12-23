@@ -32,10 +32,14 @@ public class ChatMessenger : IAsyncDisposable
     public long Failed => Interlocked.Read(ref _failed);
     public long Dropped => Interlocked.Read(ref _dropped);
 
+    public PartyFinderTells PartyFinder { get; }
+
     private DateTime _lastSendUtc = DateTime.MinValue;
 
-    public ChatMessenger(IChatGui chatGui, IFramework framework, IClientState clientState)
+    public ChatMessenger(IChatGui chatGui, IFramework framework, IClientState clientState,
+        PartyFinderTells? partyFinder = null)
     {
+        PartyFinder = partyFinder ?? new PartyFinderTells();
         _chat = chatGui;
         _framework = framework;
         _clientState = clientState;
@@ -104,10 +108,7 @@ public class ChatMessenger : IAsyncDisposable
             {
                 try
                 {
-                    if (ChatboxAutoTranslate.TryExpandTags(full, out var payload))
-                        ECommons.Automation.Chat.SendMessageUnsafe(payload);
-                    else
-                        ECommons.Automation.Chat.SendMessage(full);
+                    if (!PartyFinder.TrySend(full, SendMessage)) SendMessage(full);
 
                     tcs.SetResult();
                 }
@@ -147,7 +148,10 @@ public class ChatMessenger : IAsyncDisposable
 
     public virtual void SendMessage(string message)
     {
-        ECommons.Automation.Chat.SendMessage(message);
+        if (ChatboxAutoTranslate.TryExpandTags(message, out var payload))
+            ECommons.Automation.Chat.SendMessageUnsafe(payload);
+        else
+            ECommons.Automation.Chat.SendMessage(message);
     }
 
     public ValueTask DisposeAsync()

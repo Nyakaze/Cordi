@@ -46,6 +46,8 @@ public sealed partial class ChatboxService
             ? null
             : ResolveConversationTarget(message.ChatType, name, world);
 
+        if (message.ChatType == XivChatType.TellOutgoing) RefreshSentTell(name);
+
         if (conversation != null && message.ChatType == XivChatType.TellOutgoing)
             RememberTellTarget(conversation.Id, name);
 

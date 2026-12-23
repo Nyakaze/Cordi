@@ -12,6 +12,8 @@ using Dalamud.Hooking;
 using Dalamud.IoC;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
+using FFXIVClientStructs.FFXIV.Client.UI.Misc;
+using FFXIVClientStructs.FFXIV.Client.UI.Shell;
 using Lumina.Excel;
 
 namespace Cordi.Services;
@@ -95,6 +97,7 @@ public sealed class SelfTestService
         Check("Game memory", "Your character", () => loggedIn ? LocalPlayer() : LoginFirst());
         Check("Game memory", "Party list (Party Radar)", () => loggedIn ? Native(PartyList()) : LoginFirst());
         Check("Game memory", "Linkshells (ChatBox sending)", () => loggedIn ? Native(Linkshells()) : LoginFirst());
+        Check("Game memory", "Tell history (Party Finder replies)", () => loggedIn ? Native(TellHistory()) : LoginFirst());
         Check("Game memory", "Camera (Peeper direction)", () => loggedIn ? Native(Camera()) : LoginFirst());
 
         Check("Plugins", "Honorific", () => Plugin("Honorific", "Activity titles in game"));
@@ -185,6 +188,11 @@ public sealed class SelfTestService
     private static unsafe bool PartyList() => InfoProxyCrossRealm.Instance() != null;
 
     private static unsafe bool Linkshells() => InfoProxyLinkshell.Instance() != null;
+
+    private static unsafe bool TellHistory() =>
+        RaptureShellModule.MemberFunctionPointers.SetContextTellTarget != null
+        && AcquaintanceModule.Instance() is var module && module != null
+        && module->NumTellHistoryEntries <= module->TellHistory.Length;
 
     private static unsafe bool Camera() => CameraManager.Instance() != null;
 

@@ -33,7 +33,10 @@ public sealed partial class ChatboxService
 
     private static ushort? _contextMenuPrefixColor;
 
+    private const long TellActivationWindowMs = 250;
+
     private Hook<RaptureShellModule.Delegates.SetContextTellTarget>? _tellTargetHook;
+    private long? _tellTargetClaimedAt;
 
     private void InitializeContextMenu()
     {
@@ -83,7 +86,7 @@ public sealed partial class ChatboxService
     {
         try
         {
-            if (TryHandleTellTarget(playerName, worldName, worldId)) return true;
+            if (!_chat.PartyFinder.Sending && TryHandleTellTarget(playerName, worldName, worldId)) return true;
         }
         catch (Exception ex)
         {
@@ -95,10 +98,7 @@ public sealed partial class ChatboxService
 
     private unsafe bool TryHandleTellTarget(Utf8String* playerName, Utf8String* worldName, ushort worldId)
     {
-        if (_disposed || !Config.Enabled || playerName == null) return false;
-
-        var window = _window.Value;
-        if (window == null) return false;
+        if (playerName == null) return false;
 
         var name = playerName->ToString().Trim();
         if (name.Length == 0) return false;
@@ -106,18 +106,40 @@ public sealed partial class ChatboxService
         var world = ResolveWorldName(worldId);
         if (world.Length == 0 && worldName != null) world = worldName->ToString().Trim();
 
+        return ClaimTellTarget(name, world);
+    }
+
+    internal bool ClaimTellTarget(string name, string world)
+    {
+        if (_disposed || !Config.Enabled) return false;
+
         RevealDuringCinematic();
 
         if (ConversationSettings.TellRouting != ConversationTellRouting.ChannelsOnly
             && CanOpenConversationWith(name, world)
             && OpenConversationFor(name, world) != null)
+        {
+            _tellTargetClaimedAt = Environment.TickCount64;
             return true;
+        }
+
+        var window = _window.Value;
+        if (window == null) return false;
 
         window.IsOpen = true;
         RequestInputFocus = true;
         PendingInputText = world.Length > 0 ? $"/tell {name}@{world} " : $"/tell {name} ";
+        _tellTargetClaimedAt = Environment.TickCount64;
 
         return true;
+    }
+
+    internal bool ConsumeTellActivation()
+    {
+        var claimedAt = _tellTargetClaimedAt;
+        _tellTargetClaimedAt = null;
+
+        return claimedAt is { } at && Environment.TickCount64 - at <= TellActivationWindowMs;
     }
 
     private static string ResolveWorldName(ushort worldId) =>

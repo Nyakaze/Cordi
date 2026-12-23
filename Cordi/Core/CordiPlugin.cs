@@ -377,6 +377,7 @@ public class CordiPlugin : IDalamudPlugin
     {
         LogService.Info("Plugin", "Player logged out");
         EmoteTitles?.OnLogout();
+        _chat.PartyFinder.Clear();
     }
 
     private void ChatOnChatMessage(Dalamud.Game.Chat.IChatMessage message) => HandleChatMessage(BuildChatMessage(message));
@@ -412,6 +413,9 @@ public class CordiPlugin : IDalamudPlugin
         }
         if (Config.Chatbox.Enabled) Chatbox?.IngestGameMessage(msg);
         EmoteLog?.HandleCustomEmote(msg);
+
+        if (msg.ChatType == XivChatType.TellIncoming)
+            Service.Framework.RunOnTick(_chat.PartyFinder.Track, delayTicks: 1);
 
         if (msg.ChatType == XivChatType.RetainerSale) return;
 
