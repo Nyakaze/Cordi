@@ -116,7 +116,7 @@ public sealed partial class UiTheme
         return $"#{Channel(color.X):X2}{Channel(color.Y):X2}{Channel(color.Z):X2}";
     }
 
-    public float RadiusBase = 8f;
+    public float RadiusBase = 5f;
     public float PadBase = 10f;
     public float GapBase = 8f;
 
