@@ -71,6 +71,8 @@ public class CordiPlugin : IDalamudPlugin
 
     private readonly ChatRouter _router;
     public NotificationManager NotificationManager { get; private set; }
+    public UpdateService Updates { get; private set; } = null!;
+    public ChangelogService Changelog { get; private set; } = null!;
     public CordiLogService LogService { get; private set; }
     public ICacheRegistry CacheRegistry { get; private set; } = null!;
     public PlayerRegistry Players { get; private set; } = null!;
@@ -125,6 +127,7 @@ public class CordiPlugin : IDalamudPlugin
     public VisibilityService Visibility { get; private set; }
     public PeeperService Peeper { get; private set; }
     public PeeperWindow PeeperWindow { get; private set; }
+    public ChangelogWindow ChangelogWindow { get; private set; } = null!;
     public EmoteLogService EmoteLog { get; private set; }
     public EmoteLogWindow EmoteLogWindow { get; private set; }
     public CombinedWindow CombinedWindow { get; private set; }
@@ -166,6 +169,8 @@ public class CordiPlugin : IDalamudPlugin
         EmbedFactory = _provider.GetRequiredService<DiscordEmbedFactory>();
 
         NotificationManager = _provider.GetRequiredService<NotificationManager>();
+        Updates = _provider.GetRequiredService<UpdateService>();
+        Changelog = _provider.GetRequiredService<ChangelogService>();
         Audio = _provider.GetRequiredService<AudioService>();
 
         Visibility = _provider.GetRequiredService<VisibilityService>();
@@ -200,12 +205,14 @@ public class CordiPlugin : IDalamudPlugin
         Cordi.UI.Themes.UiTheme.GlobalAccent = Cordi.UI.Themes.UiTheme.ParseAccent(Config.Appearance.AccentColor);
 
         configWindow = _provider.GetRequiredService<ConfigWindow>();
+        ChangelogWindow = _provider.GetRequiredService<ChangelogWindow>();
         PeeperWindow = _provider.GetRequiredService<PeeperWindow>();
         this.EmoteLogWindow = _provider.GetRequiredService<EmoteLogWindow>();
         CombinedWindow = _provider.GetRequiredService<CombinedWindow>();
         ChatboxWindow = _provider.GetRequiredService<ChatboxWindow>();
 
         windowSystem.AddWindow(configWindow);
+        windowSystem.AddWindow(ChangelogWindow);
         windowSystem.AddWindow(PeeperWindow);
         windowSystem.AddWindow(this.EmoteLogWindow);
         windowSystem.AddWindow(CombinedWindow);
@@ -223,7 +230,8 @@ public class CordiPlugin : IDalamudPlugin
         this.commandManager = _provider.GetRequiredService<CordiCommandManager<CordiPlugin>>();
 
         LogService.Info("Plugin", "Cordi plugin loading");
-        NotificationManager.AnnounceVersion(PluginInterface.Manifest.AssemblyVersion.ToString(), OpenConfigUi);
+        Updates.Check(UpdateService.RunningVersion);
+        Changelog.Start(UpdateService.RunningVersion, () => ChangelogWindow.IsOpen = true);
         LogService.ErrorLogged += OnErrorLogged;
         LogService.FireAndForget(Task.Run(Lodestone.InitializeAsync), "Lodestone", "Lodestone setup failed");
         LogService.FireAndForget(Task.Run(Cordi.Services.Chatbox.ChatboxContentParser.WarmItemNames), "Chatbox", "Item name lookup failed to load");
@@ -265,10 +273,6 @@ public class CordiPlugin : IDalamudPlugin
         configWindow.IsOpen = true;
     }
 
-    public void OpenConfigUi()
-    {
-        configWindow.IsOpen = true;
-    }
     public void ToggleConfigUi()
     {
         configWindow.IsOpen = !configWindow.IsOpen;
@@ -359,6 +363,7 @@ public class CordiPlugin : IDalamudPlugin
         Chatbox?.OnFrameworkUpdate();
         EmoteTitles?.OnFrameworkUpdate();
         _botStatus?.Update();
+        if (Changelog.ShouldOpen()) ChangelogWindow.IsOpen = true;
         Config.FlushPendingSave(DateTime.UtcNow);
 
         bool ctrl = Service.KeyState[0x11];

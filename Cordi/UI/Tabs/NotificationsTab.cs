@@ -74,7 +74,7 @@ public class NotificationsTab : ConfigTabBase
         ("Cordi", new[]
         {
             (PopupKind.TranslationFailing, FontAwesomeIcon.Language, "Translation failing", "Once, until translation works again."),
-            (PopupKind.Updated, FontAwesomeIcon.Gift, "Updated to a new version", "After Cordi updates. Click to open Cordi."),
+            (PopupKind.Updated, FontAwesomeIcon.Gift, "Updated to a new version", "After Cordi updates. Click to see what's new."),
             (PopupKind.ErrorsLogged, FontAwesomeIcon.Bug, "Errors were logged", "Click to open the Logs tab."),
             (PopupKind.AudioDevice, FontAwesomeIcon.VolumeMute, "Audio device unavailable", "The selected output device is missing."),
             (PopupKind.Lodestone, FontAwesomeIcon.Globe, "Lodestone lookup failed", "A character couldn't be found."),

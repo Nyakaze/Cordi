@@ -40,7 +40,6 @@ public sealed partial class ConfigWindow
 {
     private const string GitHubUrl = "https://github.com/Nyakaze/Cordi";
     private const string DiscordUrl = "https://discord.com/channels/@me";
-    private const string DocsUrl = "https://github.com/Nyakaze/Cordi#readme";
 
     private static readonly HashSet<string> OwnHeaderPages = new()
     {
@@ -285,7 +284,7 @@ public sealed partial class ConfigWindow
             OnBotCardClicked = ToggleBot,
             OnDiscordClicked = () => OpenUrl(DiscordUrl),
             OnGitHubClicked = () => OpenUrl(GitHubUrl),
-            OnDocsClicked = () => OpenUrl(DocsUrl),
+            OnChangelogClicked = Cordi.Core.CordiPlugin.Plugin.ChangelogWindow.Toggle,
         };
     }
 

@@ -124,6 +124,11 @@ public sealed partial class UiTheme
     private const float ActionsColumnWidth = 80f;
     private const float CollapsableHeaderHeight = 35f;
 
+    public const float FoldRowHeight = 36f;
+    public const float TagWidth = 68f;
+    public const float TagHeight = 20f;
+    public const float ChangelogTitleScale = 1.25f;
+    public const float ChangelogCloseWidth = 90f;
     public const float PopupIconBox = 28f;
     public const float PopupCloseBox = 16f;
     public const float PopupAccentBarWidth = 4f;

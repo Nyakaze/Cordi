@@ -262,7 +262,7 @@ public sealed class SidebarNav
 
         DrawLinkButton("##nav-discord", FontAwesomeIcon.Comments, "Open Discord", new Vector2(min.X, rowY), buttonWidth, footer.OnDiscordClicked);
         DrawLinkButton("##nav-github", FontAwesomeIcon.CodeBranch, "Open GitHub", new Vector2(min.X + step, rowY), buttonWidth, footer.OnGitHubClicked);
-        DrawLinkButton("##nav-docs", FontAwesomeIcon.FileAlt, "Documentation", new Vector2(min.X + step * 2, rowY), buttonWidth, footer.OnDocsClicked);
+        DrawLinkButton("##nav-changelog", FontAwesomeIcon.FileAlt, "What's new", new Vector2(min.X + step * 2, rowY), buttonWidth, footer.OnChangelogClicked);
     }
 
     private void DrawLinkButton(string id, FontAwesomeIcon icon, string tooltip, Vector2 min, float width, Action? onClick)
@@ -302,5 +302,5 @@ public sealed class SidebarFooterState
     public Action? OnBotCardClicked { get; init; }
     public Action? OnDiscordClicked { get; init; }
     public Action? OnGitHubClicked { get; init; }
-    public Action? OnDocsClicked { get; init; }
+    public Action? OnChangelogClicked { get; init; }
 }

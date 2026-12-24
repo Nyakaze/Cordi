@@ -65,6 +65,8 @@ internal static class ServiceRegistration
         services.AddSingleton<PlayerRegistry>();
         services.AddSingleton<LocalPlayerProvider>();
         services.AddSingleton<NotificationManager>();
+        services.AddSingleton<UpdateService>();
+        services.AddSingleton<ChangelogService>();
         services.AddSingleton<ScreenshotService>();
         services.AddSingleton(sp => new HonorificBridge(pluginInterface, sp.GetRequiredService<CordiLogService>()));
 
@@ -118,6 +120,7 @@ internal static class ServiceRegistration
         services.AddSingleton(sp => new Lazy<CombinedWindow>(sp.GetRequiredService<CombinedWindow>));
 
         services.AddSingleton<ConfigWindow>();
+        services.AddSingleton<ChangelogWindow>();
         services.AddSingleton<PeeperWindow>();
         services.AddSingleton<EmoteLogWindow>();
         services.AddSingleton<CombinedWindow>();

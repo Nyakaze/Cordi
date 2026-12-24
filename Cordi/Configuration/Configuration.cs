@@ -34,6 +34,7 @@ public class Configuration : IPluginConfiguration
     public ThroughputStats Stats { get; set; } = new();
     public SlashCommandConfig SlashCommands { get; set; } = new();
     public NotificationConfig Notifications { get; set; } = new();
+    public ChangelogConfig Changelog { get; set; } = new();
     public bool LogsTabVisible { get; set; }
     public HashSet<string> CollapsedNavSections { get; set; } = new();
 
@@ -44,6 +45,7 @@ public class Configuration : IPluginConfiguration
 
     [JsonIgnore] private static readonly object SaveGate = new();
     [JsonIgnore] private IDalamudPluginInterface pluginInterface = null!;
+    [JsonIgnore] public bool IsNew { get; private set; }
     [JsonIgnore] public string ConfigFilePath => Path.Combine(pluginInterface.ConfigDirectory.FullName, "Config.json");
     [JsonExtensionData] private IDictionary<string, JToken>? _additionalData;
 
@@ -71,8 +73,9 @@ public class Configuration : IPluginConfiguration
         }
 
         Configuration? config = null;
+        var isNew = !File.Exists(configFile);
 
-        if (File.Exists(configFile))
+        if (!isNew)
         {
             try
             {
@@ -87,6 +90,7 @@ public class Configuration : IPluginConfiguration
         }
 
         config ??= new Configuration();
+        config.IsNew = isNew;
         config.Initialize(pluginInterface);
         return config;
     }

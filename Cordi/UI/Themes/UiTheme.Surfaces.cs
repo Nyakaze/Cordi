@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -435,6 +436,58 @@ public sealed partial class UiTheme
         var perp = new Vector2(-dir.Y, dir.X);
 
         draw.AddTriangleFilled(tip, baseCenter + perp * size * 0.5f, baseCenter - perp * size * 0.5f, color);
+    }
+
+    public bool FoldRow(
+        string id,
+        string label,
+        string note,
+        bool open,
+        float width,
+        IReadOnlyList<(string Text, Vector4 Color)> trailing)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var min = ImGui.GetCursorScreenPos();
+        var size = new Vector2(width, Scaled(FoldRowHeight));
+        var max = min + size;
+
+        var clicked = ImGui.InvisibleButton(id, size);
+        Surface(min, max, ImGui.IsItemHovered() ? RowHover : RowBg);
+        HoverHandIfItem();
+
+        var iconWidth = Scaled(16f);
+        var left = min.X + PadX(0.5f);
+        var right = max.X - PadX(0.8f);
+        var textY = min.Y + (size.Y - ImGui.GetTextLineHeight()) * 0.5f;
+
+        IconGlyph(new Vector2(left, min.Y), new Vector2(iconWidth, size.Y),
+            open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight, FaintText);
+        left += iconWidth + Gap(0.6f);
+
+        for (var i = trailing.Count - 1; i >= 0; i--)
+        {
+            right -= ImGui.CalcTextSize(trailing[i].Text).X;
+            draw.AddText(new Vector2(right, textY), ImGui.GetColorU32(trailing[i].Color), trailing[i].Text);
+            right -= Gap(1.2f);
+        }
+
+        var fitted = Fit(label, right - left);
+        draw.AddText(new Vector2(left, textY), ImGui.GetColorU32(Text), fitted);
+        left += ImGui.CalcTextSize(fitted).X + Gap();
+
+        if (note.Length > 0 && right > left)
+            draw.AddText(new Vector2(left, textY), ImGui.GetColorU32(MutedText), Fit(note, right - left));
+
+        return clicked;
+    }
+
+    public void Tag(Vector2 min, Vector2 size, string text, Vector4 color)
+    {
+        Surface(min, min + size, new Vector4(color.X, color.Y, color.Z, 0.16f), rounding: Radius(0.7f));
+
+        ApplyFontScale(0.88f);
+        ImGui.GetWindowDrawList().AddText(min + (size - ImGui.CalcTextSize(text)) * 0.5f, ImGui.GetColorU32(color), text);
+        ApplyFontScale();
     }
 
     public void RowSurface(Vector2 min, Vector2 max, bool selected)

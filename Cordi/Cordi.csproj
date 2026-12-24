@@ -30,6 +30,7 @@
     <EmbeddedResource Include="Resources\chatbox-emoji.txt" />
     <EmbeddedResource Include="Resources\phrases.json" />
     <EmbeddedResource Include="Resources\gif-icon.png" />
+    <EmbeddedResource Include="..\CHANGELOG.md" LogicalName="Cordi.CHANGELOG.md" />
   </ItemGroup>
 
   <ItemGroup>

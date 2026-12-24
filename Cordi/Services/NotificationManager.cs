@@ -160,18 +160,6 @@ public class NotificationManager
         _active.RemoveAll(n => quietest.Contains(n.PileId));
     }
 
-    public void AnnounceVersion(string current, Action open)
-    {
-        var previous = Settings.LastSeenVersion;
-        if (previous == current) return;
-
-        Settings.LastSeenVersion = current;
-        _config.RequestSave();
-
-        if (previous.Length > 0)
-            Add(PopupKind.Updated, "Cordi updated", $"Now on {current}", CordiNotificationType.Success, open);
-    }
-
     private static readonly (string Title, string Message, CordiNotificationType Type)[] Samples =
     {
         ("General", "Aria Moon: anyone up for maps tonight?", CordiNotificationType.Info),
