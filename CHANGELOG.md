@@ -1,3 +1,68 @@
+## [test-version-v3](https://github.com/Nyakaze/Cordi/compare/test-version-v2.2...test-version-v3) (24-12-2026)
+
+### Notifications
+ - **Added:** Notifications page: choose which popups you want (Discord connection, messages that failed to send, translation problems, Cordi updates and more), where they appear and when they stay quiet. All popups start off. -> Notifications
+ - **Changed:** Popups have a new look, pause while you hover them, can be closed with the ✕, and repeats can be merged or stacked. -> Notifications
+
+### General
+ - **Added:** Guided Discord setup: paste your bot token, click Connect, and Cordi sets up the rest and sends a test message. An existing setup is never overwritten. -> Settings -> Discord
+ - **Added:** A What's new window opens once after an update. Open it any time with the document button in the sidebar.
+ - **Added:** A mapping without a Discord channel has a + button that creates one for you. -> Chats -> Channel Mappings
+ - **Added:** Picking a settings search result scrolls to that setting and highlights it, and sidebar sections can be collapsed by clicking their heading.
+ - **Added:** Click Messages, Peers or Emotes at the top of the settings window to see your stats for today and the last 14 days.
+ - **Changed:** Settings, menus and popups have a cleaner look with less rounded corners, and the settings window, sliders and text fields no longer stutter.
+ - **Changed:** Lodestone portraits are kept across restarts.
+ - **Fixed:** Sidebar icons overlapping their labels at larger font sizes, a wrong portrait after a name change, and custom avatars needing a restart to update.
+ - **Fixed:** Messages could reach Discord twice or out of order, go missing after a reconnect, or stop for two hours when a webhook was deleted.
+ - **Fixed:** Auto-translate brackets, HQ and boxed numbers turned into stray characters on Discord.
+ - **Fixed:** A damaged settings file stopped Cordi from loading. Cordi now starts with defaults and keeps the old file.
+ - **Fixed:** Slash commands work right after you turn them on. -> Slash Commands
+ - **Fixed:** Turning Cordi off could freeze the game for a few seconds.
+
+### Activity
+ - **Added:** Discord Rich Presence: show your character, free company, world, party, zone and job on your Discord profile, with your own text and switches to hide your name, world or location. Off by default. -> Activity -> Rich Presence
+ - **Added:** `{party}` placeholder for games, showing the party size like "(2 of 5)". -> Activity -> Playing
+ - **Added:** Emote rules can answer with an emote of your own, like Blown Away when someone slaps you. -> Activity -> Emotes -> rule -> React with
+ - **Fixed:** When Discord shows the same game twice, the entry with more details is used.
+
+### Party Radar
+ - **Added:** Optional popups when someone joins or leaves your party and when it's full. -> Notifications
+ - **Fixed:** Shortened raid names like "Anabaseios: The Twelfth Circle" no longer start with a colon.
+ - **Fixed:** Logging in, reloading or turning Party Radar on while in a party posted "joined" for everyone.
+
+### Peeper
+ - **Changed:** The right-click menu shows the player's name and world, opens their FFLogs or Tomestone page, and blacklisting also adds them to the game's blacklist.
+ - **Fixed:** Blacklisted players set to "Any world" or typed in different capitals still triggered alerts. -> Watchers -> Blacklist
+
+### Emote Log
+ - **Fixed:** Right-clicking an entry could target a different player with the same name.
+ - **Fixed:** Repeated emotes from blacklisted players were still posted to Discord.
+ - **Fixed:** Repeats of the same emote by the same player were counted only once in the emote totals.
+
+### ChatBox
+ - **Added:** Discord formatting like bold, spoilers, quotes and lists in messages and while typing, with a toolbar on selected text and Ctrl+B/I/U. -> ChatBox -> Content
+ - **Added:** Click an image to see it full size in game, copy it or save it.
+ - **Added:** Each channel keeps its own unsent text, reply and images, and the text survives a restart. -> ChatBox -> Overview -> Input
+ - **Added:** Text Size setting, and the length bar shows how many messages a long text will be split into. -> ChatBox -> Appearance
+ - **Added:** Right-click an item for Universalis prices and Garland Tools, or a player for Lodestone, FFLogs, Tomestone and the game's blacklist.
+ - **Added:** Your name and mention keywords can count as a mention without an @ in front. -> ChatBox -> Mentions -> Detection
+ - **Added:** BTTV and 7TV emotes: names like monkaS show as images, and you can add the emotes of up to 10 Twitch channels. In game, only Cordi users see the image. -> ChatBox -> Content -> Twitch Emotes
+ - **Added:** Cordi offers to import your tell history from XIV Messenger and turn it off, if it's running and you haven't imported before.
+ - **Changed:** Message popups are chosen per channel, with one switch for direct messages, and also work in muted channels. The switches moved there from Mentions. -> Notifications
+ - **Changed:** Right-click menus match Cordi's look, links are drawn as tinted chips, and people without a portrait show initials.
+ - **Changed:** The Game Chats picker is easier to read and shows when a chat type already lands in another channel. -> ChatBox -> Channels
+ - **Changed:** Deleting a channel, its history, a person or all messages asks first.
+ - **Fixed:** Pasting images, big searches and clearing storage could freeze the game.
+ - **Fixed:** A disabled channel kept collecting messages. -> ChatBox -> Channels
+ - **Fixed:** If the game crashed while ChatBox muted its chat sounds, they stayed off.
+ - **Fixed:** The first part of a long reply lost its end.
+ - **Fixed:** Auto-translated messages could be sent late or get lost, clicking Translate could do nothing, and DeepL and the LLM ignored the language you picked to translate from.
+ - **Fixed:** Links in chat could make Cordi load huge images or reach addresses on your own network.
+ - **Fixed:** Replies to a Party Finder tell from another world were rejected.
+ - **Fixed:** A tell the game rejects shows the reason and puts your text back in the input.
+ - **Fixed:** The game's reply key (Alt+R) opens Cordi's direct message window or ChatBox instead of the game's own input.
+ - **Fixed:** XIV Messenger import: some logs were missed, some tells were imported twice, and "Load older" stopped at imported messages.
+
 ## [test-version-v2.2](https://github.com/Nyakaze/Cordi/compare/test-version-v1...test-version-v2.2) (11-11-2026)
 
 ### Activity
