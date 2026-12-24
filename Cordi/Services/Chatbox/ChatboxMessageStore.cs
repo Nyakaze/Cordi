@@ -59,38 +59,46 @@ public sealed partial class ChatboxMessageStore : IDisposable
     public long HighestSeq() => _database.Read(connection =>
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT IFNULL(MAX(seq), 0) FROM messages;";
+        command.CommandText = "SELECT MAX(0, IFNULL(MAX(seq), 0)) FROM messages;";
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }, 0L, "highest seq");
 
-    public long LowestSeq() => _database.Read(connection =>
+    public long? LowestSeq() => _database.Read(connection =>
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT IFNULL(MIN(seq), 0) FROM messages;";
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-    }, 0L, "lowest seq");
+    }, (long?)null, "lowest seq");
 
-    public HashSet<string> Fingerprints(string channelId) => _database.Read(connection =>
+    public HashSet<string>? HistoryKeys(string channelId) => _database.Read(connection =>
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT timestamp, is_self, raw_content FROM messages WHERE channel_id = $channel;";
+        command.CommandText = "SELECT timestamp, is_self, raw_content, seq FROM messages WHERE channel_id = $channel;";
         command.Parameters.AddWithValue("$channel", channelId);
 
         var result = new HashSet<string>(StringComparer.Ordinal);
         using var reader = command.ExecuteReader();
         while (reader.Read())
-            result.Add(Fingerprint(reader.GetInt64(0), reader.GetInt32(1) != 0, reader.GetString(2)));
+        {
+            var second = reader.GetInt64(0) / 1000;
+            var isSelf = reader.GetInt32(1) != 0;
+            var text = reader.GetString(2);
+            var slack = reader.GetInt64(3) > 0 ? 1 : 0;
+
+            for (var offset = -slack; offset <= slack; offset++)
+                result.Add(HistoryKey(second + offset, isSelf, text));
+        }
 
         return result;
-    }, new HashSet<string>(StringComparer.Ordinal), "fingerprints " + channelId);
+    }, (HashSet<string>?)null, "history keys");
 
-    public static string Fingerprint(ChatboxMessage message) =>
-        Fingerprint(ToUnixMs(message.Timestamp), message.IsSelf, message.RawContent);
+    public static string HistoryKey(ChatboxMessage message) =>
+        HistoryKey(ToUnixMs(message.Timestamp) / 1000, message.IsSelf, message.RawContent);
 
-    public static string Fingerprint(long timestampMs, bool isSelf, string rawContent) =>
-        string.Create(CultureInfo.InvariantCulture, $"{timestampMs}|{(isSelf ? 1 : 0)}|{rawContent}");
+    private static string HistoryKey(long second, bool isSelf, string rawContent) =>
+        string.Create(CultureInfo.InvariantCulture, $"{second}|{(isSelf ? 1 : 0)}|{rawContent}");
 
-    public void InsertHistory(List<ChatboxMessage> batch) => Flush(batch);
+    public bool InsertHistory(List<ChatboxMessage> batch) => Flush(batch, "INSERT INTO");
 
     public List<ChatboxMessage> Load(string channelId, int limit)
     {
@@ -115,7 +123,7 @@ public sealed partial class ChatboxMessageStore : IDisposable
 
     public List<ChatboxMessage> LoadBefore(string channelId, long beforeSeq, int limit)
     {
-        if (limit <= 0 || beforeSeq <= 0) return new List<ChatboxMessage>();
+        if (limit <= 0) return new List<ChatboxMessage>();
 
         return _database.Read(connection =>
         {
@@ -269,14 +277,14 @@ public sealed partial class ChatboxMessageStore : IDisposable
         }
     }
 
-    private void Flush(List<ChatboxMessage> batch)
+    private bool Flush(List<ChatboxMessage> batch, string insert = "INSERT OR REPLACE INTO")
     {
-        if (batch.Count == 0) return;
+        if (batch.Count == 0) return true;
 
-        _database.Transact(connection =>
+        return _database.Transact(connection =>
         {
             using var command = connection.CreateCommand();
-            command.CommandText = InsertSql;
+            command.CommandText = insert + InsertColumnsSql;
 
             var parameters = command.Parameters;
             parameters.Add("$seq", SqliteType.Integer);
@@ -449,8 +457,8 @@ public sealed partial class ChatboxMessageStore : IDisposable
         LIMIT $limit;
         """;
 
-    private const string InsertSql = """
-        INSERT OR REPLACE INTO messages
+    private const string InsertColumnsSql = """
+         messages
             (seq, channel_id, origin, timestamp, author_key, author_name, author_world,
              avatar_url, author_color, game_chat_type, discord_message_id, discord_channel_id,
              raw_content, attachments, reply, mentions_me, is_self, filtered_ad, source,

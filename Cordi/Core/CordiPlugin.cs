@@ -133,6 +133,7 @@ public class CordiPlugin : IDalamudPlugin
     public EmoteLogWindow EmoteLogWindow { get; private set; }
     public CombinedWindow CombinedWindow { get; private set; }
     public ChatboxService Chatbox { get; private set; }
+    public XivimMoveService XivimMove { get; private set; } = null!;
     public EmojiTranslator Emoji { get; private set; } = null!;
     public ChatboxWindow ChatboxWindow { get; private set; }
     public ConversationWindowManager ConversationWindows { get; private set; }
@@ -203,6 +204,7 @@ public class CordiPlugin : IDalamudPlugin
         Emoji = _provider.GetRequiredService<EmojiTranslator>();
 
         Chatbox = _provider.GetRequiredService<ChatboxService>();
+        XivimMove = _provider.GetRequiredService<XivimMoveService>();
 
         Cordi.UI.Themes.UiTheme.GlobalAccent = Cordi.UI.Themes.UiTheme.ParseAccent(Config.Appearance.AccentColor);
 
@@ -215,6 +217,7 @@ public class CordiPlugin : IDalamudPlugin
 
         windowSystem.AddWindow(configWindow);
         windowSystem.AddWindow(ChangelogWindow);
+        windowSystem.AddWindow(_provider.GetRequiredService<XivimMoveWindow>());
         windowSystem.AddWindow(PeeperWindow);
         windowSystem.AddWindow(this.EmoteLogWindow);
         windowSystem.AddWindow(CombinedWindow);
@@ -234,6 +237,7 @@ public class CordiPlugin : IDalamudPlugin
         LogService.Info("Plugin", "Cordi plugin loading");
         Updates.Check(UpdateService.RunningVersion);
         Changelog.Start(UpdateService.RunningVersion, () => ChangelogWindow.IsOpen = true);
+        XivimMove.Start();
         LogService.ErrorLogged += OnErrorLogged;
         LogService.FireAndForget(Task.Run(Lodestone.InitializeAsync), "Lodestone", "Lodestone setup failed");
         LogService.FireAndForget(Task.Run(Cordi.Services.Chatbox.ChatboxContentParser.WarmItemNames), "Chatbox", "Item name lookup failed to load");
@@ -366,6 +370,7 @@ public class CordiPlugin : IDalamudPlugin
         EmoteTitles?.OnFrameworkUpdate();
         _botStatus?.Update();
         if (Changelog.ShouldOpen()) ChangelogWindow.IsOpen = true;
+        XivimMove.Update(DateTime.UtcNow, ChangelogWindow.IsOpen);
         Config.FlushPendingSave(DateTime.UtcNow);
 
         bool ctrl = Service.KeyState[0x11];

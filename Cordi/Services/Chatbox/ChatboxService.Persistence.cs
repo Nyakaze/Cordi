@@ -81,15 +81,14 @@ public sealed partial class ChatboxService
         if (!channel.HasMoreHistory) return false;
 
         var page = Math.Max(50, Config.Conversations.HistoryPageSize);
-        var oldest = channel.OldestSeq;
 
-        if (oldest <= 0)
+        if (channel.Count == 0)
         {
             channel.HasMoreHistory = false;
             return false;
         }
 
-        var older = Store.LoadBefore(channel.Id, oldest, page);
+        var older = Store.LoadBefore(channel.Id, channel.OldestSeq, page);
 
         if (older.Count == 0)
         {

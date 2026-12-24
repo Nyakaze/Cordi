@@ -68,6 +68,8 @@ public class ConversationSettings
 
     public bool ImportXivimHistory { get; set; }
     public string XivimLogFolder { get; set; } = string.Empty;
+    public bool XivimMovePending { get; set; }
+    public bool XivimMoveAnswered { get; set; }
 
     public bool MuteNotifications { get; set; }
     public bool PopupOnMessage { get; set; }

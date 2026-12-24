@@ -115,6 +115,16 @@ internal static class ServiceRegistration
 
         services.AddSingleton<ChatboxService>();
         services.AddSingleton(sp => new Lazy<ChatboxService>(sp.GetRequiredService<ChatboxService>));
+        services.AddSingleton(sp => new XivimMoveService(
+            config,
+            sp.GetRequiredService<CordiLogService>(),
+            sp.GetRequiredService<ChatboxService>(),
+            sp.GetRequiredService<UpdateService>(),
+            shown =>
+            {
+                plugin.UpdateCommandVisibility();
+                plugin.ChatboxWindow.IsOpen = shown;
+            }));
         services.AddSingleton(sp => new Lazy<ChatboxWindow>(sp.GetRequiredService<ChatboxWindow>));
         services.AddSingleton(sp => new Lazy<ConversationWindowManager>(sp.GetRequiredService<ConversationWindowManager>));
         services.AddSingleton(sp => new Lazy<PeeperWindow>(sp.GetRequiredService<PeeperWindow>));
@@ -123,6 +133,7 @@ internal static class ServiceRegistration
 
         services.AddSingleton<ConfigWindow>();
         services.AddSingleton<ChangelogWindow>();
+        services.AddSingleton<XivimMoveWindow>();
         services.AddSingleton<PeeperWindow>();
         services.AddSingleton<EmoteLogWindow>();
         services.AddSingleton<CombinedWindow>();

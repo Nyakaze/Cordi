@@ -107,6 +107,7 @@ public sealed class SelfTestService
         Check("Plugins", "Honorific", () => Plugin("Honorific", "Activity titles in game"));
         Check("Plugins", "ExtraChat", () => Plugin("ExtraChat", "ExtraChat channels"));
         Check("Plugins", "Visibility", () => Plugin("Visibility", "Unhiding peepers and emoters"));
+        Check("Plugins", "Disable command", DisableCommand);
 
         Check("Discord", "Connection", DiscordState);
         Check("Discord", "Mapped channels", MappedChannels);
@@ -222,6 +223,11 @@ public sealed class SelfTestService
         RichPresenceStatus.Hidden => (SelfTestState.Pass, "Connected, nothing is shown right now"),
         _ => (SelfTestState.Pass, "Shown on your profile"),
     };
+
+    private static (SelfTestState, string) DisableCommand() =>
+        Service.CommandManager.Commands.ContainsKey(Chatbox.XivimMoveService.DisablePluginCommand)
+            ? (SelfTestState.Pass, "Found")
+            : (SelfTestState.Warn, "Not found. Needed for: Moving from XIV Messenger");
 
     private (SelfTestState, string) DiscordState()
     {

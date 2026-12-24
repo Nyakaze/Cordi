@@ -1,4 +1,5 @@
 using System;
+using Cordi.Services.Chatbox;
 using Cordi.UI.Themes;
 using Dalamud.Interface;
 
@@ -10,7 +11,8 @@ public partial class ChatboxTab
 
     private DateTime xivimScanStamp = DateTime.MinValue;
     private int xivimLogCount;
-    private string xivimImportStatus = string.Empty;
+    private string xivimFolder = string.Empty;
+    private XivimImportResult? xivimShownResult;
 
     private void DrawConversationImportCard()
     {
@@ -50,7 +52,7 @@ public partial class ChatboxTab
                     260,
                     plugin.Chatbox.XivimLogs.DefaultFolder());
 
-                if (xivimLogCount == 0)
+                if (xivimLogCount == 0 || plugin.Chatbox.XivimProgress != null)
                     return;
 
                 DrawActionRow(
@@ -58,7 +60,7 @@ public partial class ChatboxTab
                     FontAwesomeIcon.Download,
                     UiTheme.TileBlue,
                     "Import everything now",
-                    "Reads every log in the folder and adds the messages to the matching conversation. Running it twice changes nothing.",
+                    "Reads every log in the folder and adds the messages to the matching conversation. Running it twice changes nothing. A copy of the ChatBox database is made first.",
                     "Import",
                     innerWidth,
                     RunXivimImport);
@@ -68,13 +70,12 @@ public partial class ChatboxTab
 
     private string XivimStatusSubtitle()
     {
-        if (xivimImportStatus.Length > 0) return xivimImportStatus;
-
-        var folder = plugin.Chatbox.XivimLogs.ResolveFolder();
+        if (plugin.Chatbox.XivimProgress is { } progress) return $"Reading {progress.Read} of {progress.Total} logs";
+        if (plugin.Chatbox.LastXivimImport is { } result) return result.Summary;
 
         return xivimLogCount > 0
-            ? $"Imported messages sit in front of Cordi's own history, behind \"Load older\". Reading from {folder}."
-            : $"Nothing to import. Looked in {folder}.";
+            ? $"Imported messages sit in front of Cordi's own history, behind \"Load older\". Reading from {xivimFolder}."
+            : $"Nothing to import. Looked in {xivimFolder}.";
     }
 
     private void SetXivimImportEnabled(bool value)
@@ -87,31 +88,19 @@ public partial class ChatboxTab
     {
         Ccfg.XivimLogFolder = value;
         xivimScanStamp = DateTime.MinValue;
-        xivimImportStatus = string.Empty;
         Save();
     }
 
-    private void RunXivimImport()
-    {
-        try
-        {
-            var (people, messages) = plugin.Chatbox.ImportAllXivimHistory();
-
-            xivimImportStatus = messages == 0
-                ? "Nothing new to import — every log had already been ported."
-                : $"Imported {messages} message(s) across {people} conversation(s).";
-        }
-        catch (Exception ex)
-        {
-            xivimImportStatus = "The import failed. See the log for details.";
-            plugin.LogService.Error("UI", "Failed to import XIVInstantMessenger logs.", ex);
-        }
-
-        threadCacheStamp = DateTime.MinValue;
-    }
+    private void RunXivimImport() => _ = plugin.Chatbox.ImportAllXivimHistoryAsync();
 
     private void RefreshXivimScan()
     {
+        if (!ReferenceEquals(xivimShownResult, plugin.Chatbox.LastXivimImport))
+        {
+            xivimShownResult = plugin.Chatbox.LastXivimImport;
+            threadCacheStamp = DateTime.MinValue;
+        }
+
         var now = DateTime.UtcNow;
         if (now - xivimScanStamp < XivimScanLifetime) return;
 
@@ -119,7 +108,8 @@ public partial class ChatboxTab
 
         try
         {
-            xivimLogCount = plugin.Chatbox.XivimLogs.FindLogFiles().Count;
+            xivimFolder = plugin.Chatbox.XivimLogs.ResolveFolder();
+            xivimLogCount = plugin.Chatbox.XivimLogs.FindLogFiles(out _).Count;
         }
         catch (Exception ex)
         {

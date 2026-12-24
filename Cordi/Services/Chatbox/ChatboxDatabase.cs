@@ -179,28 +179,30 @@ public sealed class ChatboxDatabase : IDisposable
         Execute(_connection, $"ALTER TABLE {table} ADD COLUMN {column} {definition};");
     }
 
-    public void Write(Action<SqliteConnection> action, string context)
+    public bool Write(Action<SqliteConnection> action, string context)
     {
-        if (_disposed) return;
+        if (_disposed) return false;
 
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed) return false;
 
             try
             {
                 action(_connection);
+                return true;
             }
             catch (Exception ex)
             {
                 Log.Error("Chatbox", $"Database write failed: {context}", ex);
+                return false;
             }
         }
     }
 
-    public void Transact(Action<SqliteConnection> action, string context)
+    public bool Transact(Action<SqliteConnection> action, string context)
     {
-        Write(connection =>
+        return Write(connection =>
         {
             using var transaction = connection.BeginTransaction();
             action(connection);
@@ -234,20 +236,64 @@ public sealed class ChatboxDatabase : IDisposable
 
         try
         {
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = FilePath,
-                Mode = SqliteOpenMode.ReadOnly,
-                Cache = SqliteCacheMode.Private,
-                Pooling = false,
-            }.ToString());
-            connection.Open();
+            using var connection = OpenReadOnly();
             return reader(connection);
         }
         catch (Exception ex)
         {
             Log.Error("Chatbox", $"Database read failed: {context}", ex);
             return fallback;
+        }
+    }
+
+    private SqliteConnection OpenReadOnly()
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = FilePath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Cache = SqliteCacheMode.Private,
+            Pooling = false,
+        }.ToString());
+        connection.Open();
+        return connection;
+    }
+
+    public bool Backup(string path)
+    {
+        if (_disposed) return false;
+
+        var temporary = path + ".tmp";
+
+        try
+        {
+            File.Delete(temporary);
+
+            using (var connection = OpenReadOnly())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "VACUUM INTO $path;";
+                command.Parameters.AddWithValue("$path", temporary);
+                command.ExecuteNonQuery();
+            }
+
+            File.Move(temporary, path, overwrite: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Chatbox", "Database backup failed", ex);
+
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception cleanup)
+            {
+                Log.Debug("Chatbox", $"Could not delete the unfinished backup: {cleanup.Message}");
+            }
+
+            return false;
         }
     }
 

@@ -159,6 +159,29 @@ public class DebugTab : ConfigTabBase
         theme.SpacerY();
 
         DrawPartyDebug();
+        theme.SpacerY();
+
+        DrawXivimMoveDebug();
+    }
+
+    private void DrawXivimMoveDebug()
+    {
+        bool unused = true;
+        theme.DrawPluginCardAuto(
+            id: "xivim-move-debug-card",
+            enabled: ref unused,
+            showCheckbox: false,
+            title: "XIV Messenger Prompt",
+            drawContent: (avail) =>
+            {
+                ImGui.TextColored(theme.MutedText, "Opens the question shown after an update. Its buttons do the real thing.");
+
+                theme.SpacerY(0.5f);
+
+                if (theme.SecondaryButton("Open Prompt##debug-xivim-move", new Vector2(theme.Scaled(120f), 0)))
+                    plugin.XivimMove.OpenNow();
+            }
+        );
     }
 
     private void DrawStateSubTab()

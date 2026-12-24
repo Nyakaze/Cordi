@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Cordi.Core;
+using Dalamud.Game.Text;
 
 namespace Cordi.Services.Chatbox;
 
@@ -22,6 +25,9 @@ public sealed class XivimLogLine
 public sealed partial class XivimLogImporter
 {
     private const string PluginFolderName = "Messenger";
+    private const string PluginConfigName = "DefaultConfig.json";
+    private const string GroupWorld = "Eng";
+    private const string SuperchannelWorld = "Super";
     private const string TimestampFormat = "yyyy.MM.dd HH:mm:ss zzz";
     private const long MaxLogBytes = 32L * 1024 * 1024;
 
@@ -62,50 +68,88 @@ public sealed partial class XivimLogImporter
     public string ResolveFolder()
     {
         var configured = _config.Chatbox.Conversations.XivimLogFolder?.Trim() ?? string.Empty;
-        return configured.Length > 0 ? configured : DefaultFolder();
+        if (configured.Length > 0) return configured;
+
+        return TryReadMessengerFolder(out var folder) && Directory.Exists(folder) ? folder : DefaultFolder();
     }
 
-    public IReadOnlyList<string> SearchFolders()
+    private bool TryReadMessengerFolder(out string folder)
     {
-        var root = ResolveFolder();
-        var folders = new List<string> { root };
+        folder = string.Empty;
+
+        var path = Path.Combine(DefaultFolder(), PluginConfigName);
+        if (!File.Exists(path)) return true;
 
         try
         {
-            if (Directory.Exists(root))
-            {
-                foreach (var child in Directory.EnumerateDirectories(root))
-                    folders.Add(child);
-            }
+            using var stream = OpenShared(path);
+            using var document = JsonDocument.Parse(stream);
+
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("LogStorageFolder", out var value)
+                && value.ValueKind == JsonValueKind.String)
+                folder = value.GetString()!.Trim();
+
+            return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            _log.Error("Chatbox", "Failed to enumerate the XIVInstantMessenger log folders.", ex);
+            _log.Debug("Chatbox", $"Could not read the XIVInstantMessenger settings: {ex.GetType().Name}");
+            return false;
+        }
+    }
+
+    private static FileStream OpenShared(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    private IReadOnlyList<string> SearchFolders(out int unreadable)
+    {
+        unreadable = TryReadMessengerFolder(out var messenger) ? 0 : 1;
+
+        var fallback = DefaultFolder();
+        var roots = new[] { _config.Chatbox.Conversations.XivimLogFolder?.Trim() ?? string.Empty, messenger, fallback }
+            .Where(root => root.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        var folders = new List<string>();
+
+        foreach (var root in roots)
+        {
+            if (!Directory.Exists(root))
+            {
+                if (root != fallback) unreadable++;
+                continue;
+            }
+
+            folders.Add(root);
+
+            try
+            {
+                folders.AddRange(Directory.EnumerateDirectories(root));
+            }
+            catch (Exception ex)
+            {
+                unreadable++;
+                _log.Error("Chatbox", $"Failed to enumerate the XIVInstantMessenger log folders: {ex.GetType().Name}");
+            }
         }
 
         return folders;
     }
 
-    public IReadOnlyList<string> FindLogFiles()
+    public IReadOnlyList<string> FindLogFiles(out int unreadable)
     {
         var files = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var folder in SearchFolders())
+        foreach (var folder in SearchFolders(out unreadable))
         {
-            if (!Directory.Exists(folder)) continue;
-
             try
             {
-                foreach (var file in Directory.EnumerateFiles(folder, "*.txt", SearchOption.TopDirectoryOnly))
-                {
-                    if (!IsCorrespondentFile(file)) continue;
-                    if (seen.Add(Path.GetFileName(file))) files.Add(file);
-                }
+                files.AddRange(Directory.EnumerateFiles(folder, "*.txt", SearchOption.TopDirectoryOnly).Where(IsTellLog));
             }
             catch (Exception ex)
             {
-                _log.Error("Chatbox", $"Failed to list XIVInstantMessenger logs in '{folder}'.", ex);
+                unreadable++;
+                _log.Error("Chatbox", $"Failed to list the XIVInstantMessenger logs: {ex.GetType().Name}");
             }
         }
 
@@ -128,56 +172,49 @@ public sealed partial class XivimLogImporter
         return name.Length > 0 && world.Length > 0;
     }
 
-    private static bool IsCorrespondentFile(string path) =>
-        TrySplitFileName(path, out _, out _);
+    internal static bool IsTellLog(string path) =>
+        TrySplitFileName(path, out var name, out var world)
+        && world is not (GroupWorld or SuperchannelWorld)
+        && !Enum.TryParse<XivChatType>(name, out _);
 
-    public string? LocateLog(string name, string world)
+    public IReadOnlyList<string> LocateLogs(string name, string world)
     {
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(world)) return null;
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(world)) return [];
 
         var fileName = $"{name.Trim()}@{world.Trim()}.txt";
 
-        foreach (var folder in SearchFolders())
-        {
-            var candidate = Path.Combine(folder, fileName);
-
-            try
-            {
-                if (File.Exists(candidate)) return candidate;
-            }
-            catch (Exception ex)
-            {
-                _log.Error("Chatbox", $"Failed to probe '{candidate}'.", ex);
-            }
-        }
-
-        return null;
+        return SearchFolders(out _)
+            .Select(folder => Path.Combine(folder, fileName))
+            .Where(File.Exists)
+            .ToList();
     }
 
-    public bool HasLogFor(string name, string world) => LocateLog(name, world) != null;
-
-    public IReadOnlyList<XivimLogLine> Read(string path)
+    public bool TryRead(string path, out List<XivimLogLine> lines)
     {
-        var result = new List<XivimLogLine>();
+        lines = new List<XivimLogLine>();
 
         try
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length == 0 || info.Length > MaxLogBytes) return result;
+            if (new FileInfo(path).Length > MaxLogBytes)
+            {
+                _log.Warning("Chatbox", "Skipped an XIVInstantMessenger log that is too large to import.");
+                return false;
+            }
 
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var stream = OpenShared(path);
             using var reader = new StreamReader(stream, Encoding.UTF8, true);
 
             string? raw;
             while ((raw = reader.ReadLine()) != null)
-                Consume(raw, result);
+                Consume(raw, lines);
+
+            return true;
         }
         catch (Exception ex)
         {
-            _log.Error("Chatbox", $"Failed to read the XIVInstantMessenger log '{path}'.", ex);
+            _log.Error("Chatbox", $"Failed to read an XIVInstantMessenger log: {ex.GetType().Name}");
+            return false;
         }
-
-        return result;
     }
 
     private static void Consume(string raw, List<XivimLogLine> result)
