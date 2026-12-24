@@ -77,6 +77,16 @@ public sealed class DiscordConnection : IAsyncDisposable
             _subscriptions.Add(client.On(handler));
     }
 
+    internal static CrovusClientOptions BuildOptions(string token) => new()
+    {
+        Token = token,
+        Intents = RequiredIntents,
+        ResolveEntities = true,
+        SequentialDispatch = true,
+        EnableRestLogging = false,
+        MinimumLogLevel = LogLevel.Information,
+    };
+
     public async Task StartAsync()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -104,14 +114,7 @@ public sealed class DiscordConnection : IAsyncDisposable
                 await StopAsync();
             }
 
-            var client = new CrovusClient(new CrovusClientOptions
-            {
-                Token = token,
-                Intents = RequiredIntents,
-                ResolveEntities = true,
-                SequentialDispatch = true,
-                MinimumLogLevel = LogLevel.Information,
-            });
+            var client = new CrovusClient(BuildOptions(token));
 
             _logSubscription = client.Diagnostics.SubscribeLogs(Forward);
             _readySubscription = client.On<ReadyEvent>(OnReadyAsync);
