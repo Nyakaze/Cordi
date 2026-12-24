@@ -117,14 +117,16 @@ public sealed class XivimMoveService(
 
     private void AskIfRunning()
     {
-        if (MessengerLoaded)
+        var alreadyImported = chatbox.Store.LowestSeq() < 0;
+
+        if (!alreadyImported && MessengerLoaded)
         {
             _openedByHand = false;
             Ask();
             return;
         }
 
-        if (Service.PluginInterface.InstalledPlugins.Any(plugin => plugin.InternalName == PluginName)) return;
+        if (!alreadyImported && Service.PluginInterface.InstalledPlugins.Any(plugin => plugin.InternalName == PluginName)) return;
 
         Settings.XivimMovePending = false;
         config.RequestSave();

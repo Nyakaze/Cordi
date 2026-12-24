@@ -67,7 +67,7 @@ public sealed class XivimMoveWindow : Window
             case XivimMoveStep.Finished:
                 Text(_move.Result!.Summary);
                 if (_move.Disabled) Text("XIV Messenger is disabled.");
-                if (_move.LeftRunning) Text("XIV Messenger was left on. Cordi asks again after the next update.");
+                if (_move.LeftRunning) Text("XIV Messenger was left on. You can import again in the ChatBox settings.");
                 Buttons(("Close", _move.Dismiss));
                 break;
             case XivimMoveStep.DisableFailed:
