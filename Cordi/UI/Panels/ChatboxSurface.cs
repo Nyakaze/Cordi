@@ -105,6 +105,8 @@ public sealed partial class ChatboxSurface : IDisposable
             Config.AnimateGifs && (!Config.AnimateOnlyWhenFocused || _focused));
 
         Chatbox.ImageCache.Tick(ImGui.GetIO().DeltaTime, Config.AnimateGifs);
+        Chatbox.TwitchEmotes.RefreshIfDue();
+        Chatbox.SyncTwitchEmotes();
 
         ConsumeFocusRequest();
         HandleSearchShortcut();

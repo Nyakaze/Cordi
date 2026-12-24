@@ -19,6 +19,7 @@ public sealed class ChatboxEmojiPicker
 
     private const int SearchLimit = 120;
     private const int SeenSearchLimit = 60;
+    private const string TwitchNote = "In game, only Cordi users see the image, everyone else sees the name.";
 
     private const string FilterAll = "";
     private const string FilterFavorites = "fav";
@@ -35,6 +36,9 @@ public sealed class ChatboxEmojiPicker
 
     private readonly List<EmojiCatalogEntry> _matches = new();
     private string? _matchedQuery;
+    private List<TwitchEmote> _twitchMatches = new();
+    private string? _twitchQuery;
+    private int _twitchVersion = -1;
     private readonly List<ChatboxSeenEmote> _ownEmotes = new();
     private readonly List<ChatboxSeenEmote> _otherEmotes = new();
     private readonly List<(string Key, string Label)> _chips = new();
@@ -144,6 +148,7 @@ public sealed class ChatboxEmojiPicker
         _theme.SpacerY(0.4f);
 
         RefreshSeenEmotes();
+        RefreshTwitchEmotes();
 
         var query = _emojiQuery.Trim();
 
@@ -219,6 +224,8 @@ public sealed class ChatboxEmojiPicker
             _chips.Add((GuildKey(guild.Guild), guild.Guild));
         }
 
+        foreach (var set in Chatbox.TwitchEmotes.Sets) _chips.Add((TwitchKey(set), set.Label));
+
         if (Config.ShowOthersEmotes && _otherEmotes.Count > 0) _chips.Add((FilterOthers, "Others"));
 
         foreach (var chip in _chips)
@@ -228,6 +235,8 @@ public sealed class ChatboxEmojiPicker
     }
 
     private static string GuildKey(string guild) => $"g:{guild}";
+
+    private static string TwitchKey(TwitchEmoteSet set) => $"t:{set.Key}";
 
     private bool Shows(string key) => _filter.Length == 0 || string.Equals(_filter, key, StringComparison.Ordinal);
 
@@ -276,6 +285,8 @@ public sealed class ChatboxEmojiPicker
             any = true;
         }
 
+        any |= DrawTwitchSets(insert);
+
         if (Shows(FilterOthers) && Config.ShowOthersEmotes && _otherEmotes.Count > 0)
         {
             Section("Others Emojis", _otherEmotes.Count);
@@ -291,6 +302,29 @@ public sealed class ChatboxEmojiPicker
         }
 
         DrawUnicodeSection(insert);
+    }
+
+    private bool DrawTwitchSets(Action<string, string?> insert)
+    {
+        var any = false;
+
+        foreach (var set in Chatbox.TwitchEmotes.Sets)
+        {
+            if (!Shows(TwitchKey(set))) continue;
+
+            if (!any)
+            {
+                EndGrid();
+                _theme.SpacerY(0.3f);
+                using (ImRaii.TextWrapPos(0f)) _theme.MutedLabel(TwitchNote);
+            }
+
+            Section(set.Label, set.Emotes.Count);
+            DrawGrid(set.Emotes.Count, i => DrawTokenCell(insert, set.Emotes[i].Name));
+            any = true;
+        }
+
+        return any;
     }
 
     private void DrawUnicodeSection(Action<string, string?> insert)
@@ -333,6 +367,21 @@ public sealed class ChatboxEmojiPicker
         if (Config.ShowOthersEmotes)
             any |= DrawSeenSearchResults(insert, query, _otherEmotes, "Others Emojis");
 
+        if (!string.Equals(_twitchQuery, query, StringComparison.Ordinal))
+        {
+            _twitchMatches = Chatbox.TwitchEmotes.Search(query, SeenSearchLimit, prefix: false);
+            _twitchQuery = query;
+        }
+
+        if (_twitchMatches.Count > 0)
+        {
+            Section("Twitch", 0);
+            foreach (var emote in _twitchMatches)
+                DrawTokenCell(insert, emote.Name);
+
+            any = true;
+        }
+
         if (!string.Equals(_matchedQuery, query, StringComparison.Ordinal))
         {
             EmojiCatalog.Search(query, _matches, SearchLimit);
@@ -373,10 +422,10 @@ public sealed class ChatboxEmojiPicker
         return shown > 0;
     }
 
-    private readonly Dictionary<string, (string Url, string Name)> _resolved = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string? Url, string? StillUrl, string Name)> _resolved = new(StringComparer.Ordinal);
     private string _resolvedBase = string.Empty;
 
-    private (string Url, string Name) Resolve(string token)
+    private (string? Url, string? StillUrl, string Name) Resolve(string token)
     {
         if (!string.Equals(_resolvedBase, Config.TwemojiBaseUrl, StringComparison.Ordinal) || _resolved.Count > 4096)
         {
@@ -386,13 +435,38 @@ public sealed class ChatboxEmojiPicker
 
         if (_resolved.TryGetValue(token, out var cached)) return cached;
 
-        var custom = CustomToken.Match(token);
-        var resolved = custom.Success
-            ? (EmojiTranslator.EmoteUrl(ulong.Parse(custom.Groups["id"].Value), custom.Groups["a"].Value.Length > 0),
-                custom.Groups["name"].Value)
-            : (EmojiCatalog.ImageUrl(Config.TwemojiBaseUrl, token), EmojiCatalog.Find(token)?.Name ?? token);
+        return _resolved[token] = ResolveToken(token, Config.TwemojiBaseUrl, Chatbox.TwitchEmotes);
+    }
 
-        return _resolved[token] = resolved;
+    internal static (string? Url, string? StillUrl, string Name) ResolveToken(
+        string token, string twemojiBase, TwitchEmotes emotes)
+    {
+        var custom = CustomToken.Match(token);
+
+        if (custom.Success)
+        {
+            var url = EmojiTranslator.EmoteUrl(
+                ulong.Parse(custom.Groups["id"].Value), custom.Groups["a"].Value.Length > 0);
+            return (url, url, custom.Groups["name"].Value);
+        }
+
+        if (emotes.TryGet(token, out var emote)) return (emote.Url, emote.StillUrl, emote.Name);
+
+        var entry = EmojiCatalog.Find(token);
+        if (entry == null && !EmojiIndex.IsEmojiStart(token, 0)) return (null, null, token);
+
+        var image = EmojiCatalog.ImageUrl(twemojiBase, token);
+        return (image, image, entry?.Name ?? token);
+    }
+
+    private void RefreshTwitchEmotes()
+    {
+        var version = Chatbox.TwitchEmotes.Version;
+        if (version == _twitchVersion) return;
+
+        _twitchVersion = version;
+        _twitchQuery = null;
+        _resolved.Clear();
     }
 
     private void DrawTokenCell(Action<string, string?> insert, string token, string? name = null)
@@ -410,11 +484,11 @@ public sealed class ChatboxEmojiPicker
             return;
         }
 
-        var (url, tokenName) = Resolve(token);
+        var (url, stillUrl, tokenName) = Resolve(token);
         name ??= tokenName;
 
         var favorite = Config.FavoriteEmojis.Contains(token);
-        var clicked = Cell(url, name, favorite, out var rightClicked);
+        var clicked = Cell(url, stillUrl, name, favorite, out var rightClicked);
 
         if (rightClicked)
         {
@@ -497,7 +571,7 @@ public sealed class ChatboxEmojiPicker
             MathF.Max(_cellSize, ImGui.GetContentRegionAvail().X));
     }
 
-    private bool Cell(string? url, string tooltip, bool favorite, out bool rightClicked)
+    private bool Cell(string? url, string? stillUrl, string tooltip, bool favorite, out bool rightClicked)
     {
         rightClicked = false;
 
@@ -516,14 +590,17 @@ public sealed class ChatboxEmojiPicker
         var clicked = ImGui.IsItemClicked(ImGuiMouseButton.Left);
         rightClicked = ImGui.IsItemClicked(ImGuiMouseButton.Right);
 
-        Chatbox.ImageCache.Request(url);
+        Chatbox.ImageCache.Request(stillUrl);
+        if (hovered) Chatbox.ImageCache.Request(url);
+
+        var image = (hovered ? Chatbox.ImageCache.Get(url) : null) ?? Chatbox.ImageCache.Get(stillUrl);
 
         _theme.GridCell(
             min,
             max,
             hovered,
             favorite,
-            Chatbox.ImageCache.Get(url),
+            image,
             _cellSize * 0.12f,
             AnimatedTextureWrap.MarkVisible);
 

@@ -314,6 +314,7 @@ public sealed partial class ChatboxSurface
         }
 
         if (segment!.Link is ItemPayload item) DrawItemPopup(segment, item);
+        else if (segment.Kind == SegmentKind.Emote) DrawEmotePopup(segment);
         else DrawGenericLinkPopup(segment);
     }
 
@@ -353,6 +354,17 @@ public sealed partial class ChatboxSurface
 
         if (_theme.MenuItem("Open in Garland Tools", FontAwesomeIcon.Globe))
             OpenLink($"https://www.garlandtools.org/db/#item/{payload.ItemId}");
+    }
+
+    private bool IsTwitchEmote(ContentSegment segment) =>
+        Chatbox.TwitchEmotes.TryGet(segment.Text, out var emote) && emote.Url == segment.ImageUrl;
+
+    private void DrawEmotePopup(ContentSegment segment)
+    {
+        _theme.MenuHeader(segment.Text, _theme.Accent);
+
+        if (_theme.MenuItem("Insert in Input", FontAwesomeIcon.Keyboard)) InsertText(segment.Text, segment.ImageUrl);
+        if (_theme.MenuItem("Always Show as Text", FontAwesomeIcon.Font)) Chatbox.ShowEmoteAsText(segment.Text);
     }
 
     private void DrawGenericLinkPopup(ContentSegment segment)

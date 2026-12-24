@@ -12,6 +12,8 @@ namespace Cordi.UI.Panels;
 
 public sealed class ChatboxInlineFlow
 {
+    private const float MaxEmoteAspect = 4f;
+
     private readonly UiTheme _theme;
 
     private ImDrawListPtr _draw;
@@ -392,21 +394,37 @@ public sealed class ChatboxInlineFlow
         return best;
     }
 
-    public void Image(IDalamudTextureWrap texture, float size, string tooltip)
+    public static Vector2 EmoteSize(Vector2 source, float height)
     {
-        if (!_active) return;
+        if (source.X <= 0f || source.Y <= 0f) return new Vector2(height, height);
 
-        EnsureRoom(size);
-        var position = Place(size, size);
+        return new Vector2(height * MathF.Min(source.X / source.Y, MaxEmoteAspect), height);
+    }
+
+    public static Vector2 FitInside(Vector2 source, float side)
+    {
+        var longest = MathF.Max(source.X, source.Y);
+        return longest <= 0f ? new Vector2(side, side) : source * (side / longest);
+    }
+
+    public bool Image(IDalamudTextureWrap texture, float height, string tooltip)
+    {
+        if (!_active) return false;
+
+        var size = EmoteSize(texture.Size, height);
+
+        EnsureRoom(size.X);
+        var position = Place(size.X, size.Y);
 
         ImGui.SetCursorScreenPos(position);
-        AnimatedTextureWrap.MarkVisible(texture, new Vector2(size, size));
-        ImGui.Image(texture.Handle, new Vector2(size, size));
+        AnimatedTextureWrap.MarkVisible(texture, size);
+        ImGui.Image(texture.Handle, size);
 
-        if (!ImGui.IsItemHovered()) return;
+        if (!ImGui.IsItemHovered()) return false;
 
         AnyHovered = true;
         if (!string.IsNullOrEmpty(tooltip)) ImGui.SetTooltip(tooltip);
+        return true;
     }
 
     public void Icon(IDalamudTextureWrap texture, Vector2 size, Vector2 uv0, Vector2 uv1)

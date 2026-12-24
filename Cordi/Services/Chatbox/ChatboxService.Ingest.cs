@@ -86,7 +86,7 @@ public sealed partial class ChatboxService
         foreach (var target in targets)
         {
             var resolver = BuildResolver(target);
-            var segments = ParseGameContent(message.Message, resolver, out var onlyEmotes, out var parsedMentionsMe);
+            var segments = ParseGameContent(message.Message, resolver, out var parsedMentionsMe);
             var blocked = filtered && FilterAdvertisementsFor(target);
             var mentionsMe = !blocked && !isSelf
                              && (parsedMentionsMe || target.Config.TreatAllAsMention
@@ -107,16 +107,15 @@ public sealed partial class ChatboxService
                 Source = message.Message,
                 SourcePayload = EncodeSource(message.Message),
                 PlainSegments = segments,
-                Segments = Markdown(segments),
                 MentionsMe = mentionsMe,
                 IsSelf = isSelf,
                 TellTarget = message.ChatType == XivChatType.TellOutgoing
                     ? (world.Length == 0 ? name : $"{name}@{world}")
                     : string.Empty,
                 AuthorColor = ColorFor(target.Config, message.ChatType),
-                OnlyEmotes = onlyEmotes,
             };
 
+            Format(entry);
             AwaitSource(entry);
             Publish(target, entry, notify: !blocked);
             RequestGameAvatar(entry);
@@ -151,15 +150,13 @@ public sealed partial class ChatboxService
         }
     }
 
-    internal IReadOnlyList<ContentSegment> ParseGameContent(SeString? content, MentionResolver resolver, out bool onlyEmotes, out bool mentionsMe)
+    internal IReadOnlyList<ContentSegment> ParseGameContent(SeString? content, MentionResolver resolver, out bool mentionsMe)
     {
-        onlyEmotes = false;
         mentionsMe = false;
 
         if (content == null || content.Payloads.Count == 0)
         {
             var p = _parser.Parse(content?.TextValue ?? string.Empty, resolver);
-            onlyEmotes = p.OnlyEmotes;
             mentionsMe = p.MentionsMe;
             return p.Segments;
         }
@@ -339,12 +336,10 @@ public sealed partial class ChatboxService
         if (segments.Count == 0)
         {
             var p = _parser.Parse(content.TextValue, resolver);
-            onlyEmotes = p.OnlyEmotes;
             mentionsMe = p.MentionsMe;
             return p.Segments;
         }
 
-        onlyEmotes = segments.All(s => s.Kind == SegmentKind.Emote);
         return segments;
     }
 

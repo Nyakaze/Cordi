@@ -401,7 +401,7 @@ public sealed partial class ChatboxSurface
                     break;
 
                 case SegmentKind.Emote:
-                    DrawEmoteSegment(segment, emoteSize, textColor);
+                    DrawEmoteSegment(message, segment, emoteSize, color);
                     break;
 
                 case SegmentKind.Mention:
@@ -475,14 +475,22 @@ public sealed partial class ChatboxSurface
         cache.Request(message.Reply?.AvatarUrl);
     }
 
-    private void DrawEmoteSegment(ContentSegment segment, float emoteSize, Vector4 textColor)
+    private void DrawEmoteSegment(ChatboxMessage message, ContentSegment segment, float emoteSize, Vector4 color)
     {
         var texture = Config.ImageCacheEnabled && !string.IsNullOrEmpty(segment.ImageUrl)
             ? Chatbox.ImageCache.Get(segment.ImageUrl)
             : null;
 
-        if (texture != null) _flow.Image(texture, emoteSize, segment.Text);
-        else _flow.Text(segment.Text, segment.Color ?? textColor);
+        if (texture == null)
+        {
+            _flow.Text(segment.Text, color, style: segment.Style);
+            return;
+        }
+
+        if (_flow.Image(texture, emoteSize, segment.Text)
+            && IsTwitchEmote(segment)
+            && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+            OpenLinkPopup(message, segment);
     }
 
     private void DrawGameIconSegment(ContentSegment segment, Vector4 textColor)

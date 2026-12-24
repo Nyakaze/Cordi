@@ -13,7 +13,6 @@ public sealed class ParsedContent
     public IReadOnlyList<ContentSegment> Segments { get; init; } = Array.Empty<ContentSegment>();
     public bool MentionsMe { get; init; }
     public bool MentionsEveryone { get; init; }
-    public bool OnlyEmotes { get; init; }
 }
 
 public sealed class ChatboxContentParser
@@ -35,22 +34,18 @@ public sealed class ChatboxContentParser
         var buffer = new StringBuilder();
         bool mentionsMe = false;
         bool mentionsEveryone = false;
-        int emoteCount = 0;
-        bool hasVisibleText = false;
 
         void Flush()
         {
             if (buffer.Length == 0) return;
             var text = buffer.ToString();
             buffer.Clear();
-            if (!string.IsNullOrWhiteSpace(text)) hasVisibleText = true;
             segments.Add(ContentSegment.PlainText(text));
         }
 
         void AddMention(string label, bool targetsMe)
         {
             Flush();
-            hasVisibleText = true;
             if (targetsMe) mentionsMe = true;
             segments.Add(new ContentSegment { Kind = SegmentKind.Mention, Text = label, TargetsMe = targetsMe });
         }
@@ -58,7 +53,6 @@ public sealed class ChatboxContentParser
         void AddEmote(string label, string url)
         {
             Flush();
-            emoteCount++;
             segments.Add(new ContentSegment { Kind = SegmentKind.Emote, Text = label, ImageUrl = url });
         }
 
@@ -84,8 +78,6 @@ public sealed class ChatboxContentParser
             if (c == '<' && TryReadAngleToken(content, i, cfg, resolver, out var consumed, out var segment, out var segmentMentionsMe))
             {
                 Flush();
-                if (segment.Kind == SegmentKind.Emote) emoteCount++;
-                else hasVisibleText = true;
                 if (segmentMentionsMe) mentionsMe = true;
                 segments.Add(segment);
                 i += consumed;
@@ -130,7 +122,6 @@ public sealed class ChatboxContentParser
                 if (TryReadItemLink(content, i, out var itemLength, out var itemSegment))
                 {
                     Flush();
-                    hasVisibleText = true;
                     segments.Add(itemSegment);
                     i += itemLength;
                     continue;
@@ -147,7 +138,6 @@ public sealed class ChatboxContentParser
                 }
 
                 Flush();
-                hasVisibleText = true;
                 segments.Add(new ContentSegment { Kind = SegmentKind.Link, Text = url, Url = url });
                 i += urlLength;
                 continue;
@@ -192,7 +182,6 @@ public sealed class ChatboxContentParser
             Segments = segments,
             MentionsMe = mentionsMe,
             MentionsEveryone = mentionsEveryone,
-            OnlyEmotes = emoteCount > 0 && !hasVisibleText,
         };
     }
 

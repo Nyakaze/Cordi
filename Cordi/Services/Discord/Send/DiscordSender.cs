@@ -116,7 +116,7 @@ public sealed class DiscordSender
 
             var message = await _webhooks.SendAsync(targetId, factory =>
             {
-                if (!string.IsNullOrWhiteSpace(sanitized)) factory.WithContent(sanitized);
+                if (!string.IsNullOrWhiteSpace(sanitized)) factory.WithContent(_emoji.LinkTwitchEmotes(sanitized));
                 factory.AddFiles(files).As(sender.FullName, avatarUrl);
             });
 
@@ -198,7 +198,7 @@ public sealed class DiscordSender
                 return;
 
             var sentMessageId = await _webhooks.ExecuteAsync(targetId, message =>
-                message.WithContent(sanitized).As(sender.FullName, finalAvatarUrl));
+                message.WithContent(_emoji.LinkTwitchEmotes(sanitized)).As(sender.FullName, finalAvatarUrl));
 
             Log.Debug(LogSource, $"Sent [{chatType}] {sender.FullName}: {sanitized}");
 

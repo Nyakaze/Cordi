@@ -227,7 +227,7 @@ public sealed partial class ChatboxSurface
             ImGui.SameLine(0, spacing);
             if (_theme.IconButton("##chatbox-emoji", FontAwesomeIcon.Smile, "Emoji")) _picker.Open();
 
-            _picker.Draw(InsertText);
+            _picker.Draw((token, url) => InsertText(token, url, ownWord: true));
             pickerOpen |= _picker.InputActive;
         }
 
@@ -607,7 +607,9 @@ public sealed partial class ChatboxSurface
             var texture = Chatbox.ImageCache.Get(url);
             if (texture == null) continue;
 
-            var max = min + new Vector2(glyph, glyph);
+            var size = ChatboxInlineFlow.FitInside(texture.Size, glyph);
+            min += (new Vector2(glyph, glyph) - size) * 0.5f;
+            var max = min + size;
             AnimatedTextureWrap.MarkVisible(texture, min, max);
             draw.AddImage(texture.Handle, min, max);
         }
@@ -745,25 +747,17 @@ public sealed partial class ChatboxSurface
         _autocomplete.Reset();
     }
 
-    public void InsertText(string token, string? url = null)
+    public void InsertText(string token, string? url = null, bool ownWord = false)
     {
         if (string.IsNullOrEmpty(token)) return;
 
-        var text = SlotFor(token, url);
-
-        if (string.IsNullOrEmpty(_input))
-        {
-            _input = text;
-        }
-        else if (_input.EndsWith(' '))
-        {
-            _input += text;
-        }
-        else
-        {
-            _input += " " + text;
-        }
-
+        _input = AppendToken(_input, SlotFor(token, url), ownWord || !string.IsNullOrEmpty(url));
         _focusInput = true;
+    }
+
+    internal static string AppendToken(string? input, string token, bool ownWord)
+    {
+        var separator = string.IsNullOrEmpty(input) || input.EndsWith(' ') ? string.Empty : " ";
+        return $"{input}{separator}{token}{(ownWord ? " " : string.Empty)}";
     }
 }

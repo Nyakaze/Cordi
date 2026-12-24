@@ -385,16 +385,22 @@ public sealed class ChatboxAutocomplete
             }
         }
 
+        var twitch = Chatbox.TwitchEmotes.Search(fragment, (MaxResults - _matches.Count) / 2, prefix: true);
+
         EmojiCatalog.Search(fragment, _catalog, CatalogScan);
 
         foreach (var entry in _catalog)
         {
+            if (_matches.Count + twitch.Count >= MaxResults) break;
             if (entry.Shortcode.Length == 0) continue;
             if (!entry.Shortcode.StartsWith(fragment, StringComparison.OrdinalIgnoreCase)) continue;
 
             var label = $":{entry.Shortcode}:";
             if (!Add(label, label, EmojiCatalog.ImageUrl(Config.TwemojiBaseUrl, entry.Glyph))) return;
         }
+
+        foreach (var emote in twitch)
+            if (!Add(emote.Name, emote.Name, emote.Url)) return;
     }
 
     private bool Add(string token, string label, string? imageUrl)

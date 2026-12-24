@@ -60,6 +60,20 @@ public sealed class ContentSegment
 
     public static ContentSegment PlainText(string text) => new() { Kind = SegmentKind.Text, Text = text };
     public static ContentSegment Break() => new() { Kind = SegmentKind.LineBreak };
+
+    public static bool OnlyEmotes(IReadOnlyList<ContentSegment> segments)
+    {
+        var found = false;
+
+        foreach (var segment in segments)
+        {
+            if (segment.Kind == SegmentKind.Emote) found = true;
+            else if (segment.Kind != SegmentKind.LineBreak
+                     && (segment.Kind != SegmentKind.Text || !string.IsNullOrWhiteSpace(segment.Text))) return false;
+        }
+
+        return found;
+    }
 }
 
 public sealed class ChatboxReplyRef

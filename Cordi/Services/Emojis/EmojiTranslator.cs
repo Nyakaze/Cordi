@@ -62,6 +62,8 @@ public sealed class EmojiTranslator
 
     public GuildEmoteCache Guilds { get; }
 
+    public TwitchEmotes? Twitch { get; set; }
+
     public static string EmoteUrl(ulong id, bool animated) =>
         EmojiParser.ToUrl(new Snowflake(id), animated, EmoteSize);
 
@@ -132,6 +134,8 @@ public sealed class EmojiTranslator
             return EmojiIndex.TryGetShortcode(name, out var unicode) ? unicode : match.Value;
         });
     }
+
+    public string LinkTwitchEmotes(string text) => Twitch?.LinkForDiscord(text) ?? text;
 
     public string EncodeForGame(string? text)
     {

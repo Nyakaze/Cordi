@@ -32,6 +32,16 @@ public sealed partial class ChatboxService
         return Config.RenderMarkdown ? ChatboxMarkdown.Apply(segments) : segments;
     }
 
+    private void Format(ChatboxMessage message)
+    {
+        if (message.PlainSegments == null) return;
+
+        var segments = Markdown(message.PlainSegments);
+
+        message.Segments = message.IsSystemLine || !Config.ImageCacheEnabled ? segments : TwitchEmotes.Apply(segments);
+        message.OnlyEmotes = ContentSegment.OnlyEmotes(message.Segments);
+    }
+
     public void RefreshFormatting()
     {
         var buffer = new List<ChatboxMessage>();
@@ -41,9 +51,7 @@ public sealed partial class ChatboxService
             channel.SnapshotInto(buffer);
 
             foreach (var message in buffer)
-            {
-                if (message.PlainSegments != null) message.Segments = Markdown(message.PlainSegments);
-            }
+                Format(message);
         }
     }
 

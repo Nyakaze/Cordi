@@ -113,9 +113,8 @@ public sealed partial class ChatboxService
         var source = RestoreSource(message);
         if (source != null)
         {
-            message.PlainSegments = ParseGameContent(source, CachedResolver(channel), out var sourceOnlyEmotes, out _);
-            message.Segments = Markdown(message.PlainSegments);
-            message.OnlyEmotes = sourceOnlyEmotes;
+            message.PlainSegments = ParseGameContent(source, CachedResolver(channel), out _);
+            Format(message);
             Emotes.Record(message);
             ReleaseSource(message, dropPayload: true);
             return;
@@ -123,10 +122,8 @@ public sealed partial class ChatboxService
 
         if (string.IsNullOrEmpty(message.RawContent)) return;
 
-        var parsed = _parser.Parse(message.RawContent, CachedResolver(channel));
-        message.PlainSegments = parsed.Segments;
-        message.Segments = Markdown(parsed.Segments);
-        message.OnlyEmotes = parsed.OnlyEmotes;
+        message.PlainSegments = _parser.Parse(message.RawContent, CachedResolver(channel)).Segments;
+        Format(message);
 
         Emotes.Record(message);
     }

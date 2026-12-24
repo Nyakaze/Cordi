@@ -54,7 +54,8 @@ public sealed partial class ChatboxSurface
                 Config.EnableReplies,
                 Config.RenderMarkdown,
                 _fonts.Available,
-                TranslationMetricsKey()));
+                TranslationMetricsKey(),
+                Chatbox.EmoteFormat));
 
         if (key != _rowMetricsKey || dividerSeq != _metricsDividerSeq)
         {

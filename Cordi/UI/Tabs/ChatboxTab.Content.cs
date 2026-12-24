@@ -1,4 +1,6 @@
+using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Cordi.Configuration;
 using Cordi.UI.Themes;
 using Dalamud.Bindings.ImGui;
@@ -74,6 +76,8 @@ public partial class ChatboxTab
                 "Twemoji Base URL", "Source used to fetch unicode emoji images.",
                 innerWidth, () => Cfg.TwemojiBaseUrl, v => Cfg.TwemojiBaseUrl = v, 260, "https://...", 320f);
         }, "Emotes");
+
+        Card.Draw("chatbox-twitch-emotes", DrawTwitchEmotes, "Twitch Emotes");
 
         Card.Draw("chatbox-animation", innerWidth =>
         {
@@ -247,6 +251,108 @@ public partial class ChatboxTab
                 "Clear Cache", innerWidth,
                 () => plugin.Chatbox.EmbedCache.Clear());
         }, "Link Embeds");
+    }
+
+    private string twitchChannel = string.Empty;
+    private Task<string?>? twitchLookup;
+
+    private void DrawTwitchEmotes(float innerWidth)
+    {
+        var config = Cfg.TwitchEmotes;
+        var chatbox = plugin.Chatbox;
+
+        DrawToggleRow(
+            "chatbox-twitch-enabled", FontAwesomeIcon.Icons,
+            "Show Twitch Emotes",
+            "Shows BTTV and 7TV emotes as images when someone writes their name. Lists and images come from betterttv.net and 7tv.app, which see your IP address but never your chat.",
+            innerWidth, () => config.Enabled, v =>
+            {
+                config.Enabled = v;
+                chatbox.ApplyTwitchEmoteSettings();
+            });
+
+        if (!config.Enabled) return;
+
+        DrawToggleRow(
+            "chatbox-twitch-bttv", FontAwesomeIcon.Globe,
+            "BTTV Global Emotes", "Emotes every BTTV user has.",
+            innerWidth, () => config.Bttv, v =>
+            {
+                config.Bttv = v;
+                chatbox.ApplyTwitchEmoteSettings();
+            });
+
+        DrawToggleRow(
+            "chatbox-twitch-7tv", FontAwesomeIcon.Globe,
+            "7TV Global Emotes", "Emotes every 7TV user has.",
+            innerWidth, () => config.SevenTv, v =>
+            {
+                config.SevenTv = v;
+                chatbox.ApplyTwitchEmoteSettings();
+            });
+
+        DrawToggleRow(
+            "chatbox-twitch-discord", FontAwesomeIcon.Share,
+            "Show Twitch Emotes on Discord",
+            "Messages sent to Discord link each emote to its image, so Discord shows it below the message. Off sends only the name.",
+            innerWidth, () => config.ShowOnDiscord, v => config.ShowOnDiscord = v);
+
+        DrawTwitchChannelInput(innerWidth);
+
+        foreach (var channel in config.Channels)
+        {
+            var count = chatbox.TwitchEmotes.Sets.FirstOrDefault(set => set.Key == channel.TwitchId)?.Emotes.Count ?? 0;
+
+            DrawActionRow(
+                $"chatbox-twitch-channel-{channel.TwitchId}", FontAwesomeIcon.User, theme.Accent,
+                channel.Name, $"{count} emotes",
+                "Remove", innerWidth,
+                () => chatbox.RemoveTwitchChannel(channel));
+        }
+
+        DrawActionRow(
+            "chatbox-twitch-text", FontAwesomeIcon.Font, UiTheme.TileAmber,
+            "Emotes Shown as Text", $"{config.TextNames.Count} names. Right-click an emote in chat to add one.",
+            "Reset", innerWidth,
+            chatbox.ResetTextEmotes);
+    }
+
+    private void DrawTwitchChannelInput(float innerWidth)
+    {
+        if (twitchLookup is { IsCompletedSuccessfully: true, Result: null })
+        {
+            twitchLookup = null;
+            twitchChannel = string.Empty;
+        }
+
+        var searching = twitchLookup is { IsCompleted: false };
+        var problem = twitchLookup is { IsCompletedSuccessfully: true } done ? done.Result : null;
+
+        Row.Draw(
+            id: "chatbox-twitch-add",
+            icon: FontAwesomeIcon.Plus,
+            iconColor: problem == null ? theme.Accent : UiTheme.TileRed,
+            title: "Add Channel",
+            subtitle: searching ? "Looking up..." : problem ?? "Adds the BTTV and 7TV emotes of a Twitch channel.",
+            controlWidth: 380f,
+            drawControl: (pos, width) =>
+            {
+                var buttonWidth = theme.Scaled(100f);
+                var gap = theme.Gap(0.5f);
+
+                theme.PushInputScope();
+                if (theme.TextInput("##chatbox-twitch-add-input", pos, width - buttonWidth - gap, ref twitchChannel, 64, "Channel name or Twitch ID")
+                    && !searching)
+                    twitchLookup = null;
+                theme.PopInputScope();
+
+                ImGui.SetCursorScreenPos(new Vector2(pos.X + width - buttonWidth, pos.Y));
+                var size = new Vector2(buttonWidth, theme.Scaled(UiTheme.ControlHeight));
+
+                if (theme.PrimaryButton("Add##chatbox-twitch-add-button", size) && !searching)
+                    twitchLookup = plugin.Chatbox.AddTwitchChannelAsync(twitchChannel);
+            },
+            rowWidth: innerWidth);
     }
 
     private bool giphyKeyActive;

@@ -183,20 +183,36 @@ public sealed class ChatboxFonts : IDisposable
         return true;
     }
 
-    public string Expand(string text)
+    public string Expand(string text) =>
+        Expand(text, c => TryResolve(c, out var token, out var url) ? (token, url) : null);
+
+    internal static string Expand(string text, Func<char, (string Token, string? Url)?> resolve)
     {
         if (string.IsNullOrEmpty(text)) return text ?? string.Empty;
 
         var builder = new System.Text.StringBuilder(text.Length + 16);
 
+        var previous = ' ';
+        var afterTwitch = false;
+
         foreach (var c in text)
         {
-            if (TryResolve(c, out var token, out _)) builder.Append(token);
+            var slot = resolve(c);
+            var twitch = TwitchEmoteLists.IsImageUrl(slot?.Url);
+
+            if ((twitch || afterTwitch) && !SeparatesWords(previous) && !SeparatesWords(c)) builder.Append(' ');
+
+            if (slot is { } found) builder.Append(found.Token);
             else builder.Append(c);
+
+            previous = c;
+            afterTwitch = twitch;
         }
 
         return builder.ToString();
     }
+
+    private static bool SeparatesWords(char c) => char.IsWhiteSpace(c) || c is '*' or '_' or '~' or '|' or '`';
 
     public void Dispose()
     {

@@ -67,6 +67,22 @@ public class GiphyGif
     public string Link() => $"https://media.giphy.com/media/{Id}/giphy.gif";
 }
 
+public class TwitchEmoteChannel
+{
+    public string Name { get; set; } = string.Empty;
+    public string TwitchId { get; set; } = string.Empty;
+}
+
+public class TwitchEmoteConfig
+{
+    public bool Enabled { get; set; } = true;
+    public bool Bttv { get; set; } = true;
+    public bool SevenTv { get; set; } = true;
+    public bool ShowOnDiscord { get; set; } = true;
+    public List<TwitchEmoteChannel> Channels { get; set; } = new();
+    public List<string> TextNames { get; set; } = new();
+}
+
 public class ChatboxChannelConfig
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -238,6 +254,8 @@ public class ChatboxConfig : IWindowChromeConfig
     public bool UseEmoticonsInGameChat { get; set; } = true;
     public List<string> FavoriteEmojis { get; set; } = new();
     public List<string> RecentEmojis { get; set; } = new();
+
+    public TwitchEmoteConfig TwitchEmotes { get; set; } = new();
 
     public bool ShowGifPicker { get; set; } = true;
     public bool GifPickerAutoFocusSearch { get; set; } = true;

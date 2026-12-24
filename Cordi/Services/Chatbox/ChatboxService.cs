@@ -87,6 +87,8 @@ public sealed partial class ChatboxService : IDisposable
         EmbedCache = new ChatboxEmbedCache(Database, () => config.Chatbox.EmbedCacheDays);
         Emotes = new ChatboxEmoteLibrary(Database, () => config.Chatbox.SeenEmoteLimit);
         Giphy = new GiphyClient(configDirectory, () => config.Chatbox.GiphyApiKey, log);
+        TwitchEmotes = new TwitchEmotes(configDirectory, () => config.Chatbox.TwitchEmotes, log);
+        _emoji.Twitch = TwitchEmotes;
         _sequence = Store.HighestSeq();
         Translator = new TranslationService(configDirectory, () => config.Translation, log, notifications);
         XivimLogs = new XivimLogImporter(config, log);
@@ -151,6 +153,8 @@ public sealed partial class ChatboxService : IDisposable
     public ChatboxEmoteLibrary Emotes { get; }
 
     public GiphyClient Giphy { get; }
+
+    public TwitchEmotes TwitchEmotes { get; }
 
     public TranslationService Translator { get; }
 
@@ -443,6 +447,7 @@ public sealed partial class ChatboxService : IDisposable
         SaveConversations();
         Translator.Dispose();
         Giphy.Dispose();
+        TwitchEmotes.Dispose();
         EmbedCache.Dispose();
         ImageCache.Dispose();
         Store.Dispose();
