@@ -384,6 +384,25 @@ public sealed partial class UiTheme
         draw.AddRect(min, max, ImGui.GetColorU32(Border), rounding);
     }
 
+    public Vector2 BadgedThumbnail(Vector2 min, float size, IDalamudTextureWrap? image, IDalamudTextureWrap? badge)
+    {
+        var max = min + new Vector2(size, size);
+        var badgeRadius = size * 0.18f;
+        var badgeCenter = max - new Vector2(badgeRadius * 0.7f, badgeRadius * 0.7f);
+        var badgeMin = badgeCenter - new Vector2(badgeRadius, badgeRadius);
+
+        Thumbnail(min, max, image);
+        if (image == null) IconGlyph(min, max - min, FontAwesomeIcon.Image, FaintText);
+
+        if (badge != null)
+        {
+            ImGui.GetWindowDrawList().AddCircleFilled(badgeCenter, badgeRadius + Scaled(3f), ImGui.GetColorU32(RowBg));
+            Avatar(badgeMin, badgeCenter + new Vector2(badgeRadius, badgeRadius), badge, badgeRadius, FrameBg);
+        }
+
+        return badgeMin;
+    }
+
     public bool SpoilerCover(string id, Vector2 min, Vector2 max)
     {
         ImGui.SetCursorScreenPos(min);

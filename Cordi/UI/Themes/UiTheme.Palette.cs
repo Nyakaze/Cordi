@@ -147,6 +147,7 @@ public sealed partial class UiTheme
     public const float SettingsRowHeight = 56f;
     public const float IconTileSize = 34f;
     public const float StatChipHeight = 56f;
+    public const float PresenceArtSize = 84f;
     public const float ControlHeight = 34f;
     public const float SubTabHeight = 32f;
     public const float AccentSwatchSize = 26f;

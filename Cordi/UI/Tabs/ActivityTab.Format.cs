@@ -89,7 +89,7 @@ public partial class ActivityTab
                 ImGui.SetCursorScreenPos(origin);
                 ImGui.Dummy(new Vector2(innerWidth, theme.Scaled(UiTheme.ControlHeight) + theme.Gap(0.6f)));
 
-                DrawPlaceholderChips(id, type, innerWidth);
+                DrawPlaceholderChips(id, PlaceholdersFor(type), innerWidth);
 
                 theme.SpacerY(0.6f);
                 DrawCyclingSection(id, conf, innerWidth);
@@ -100,9 +100,8 @@ public partial class ActivityTab
             drawTrailing: anchor => theme.HelpPill($"{id}-format-help", anchor, PlaceholderHelp));
     }
 
-    private void DrawPlaceholderChips(string id, ActivityType type, float innerWidth)
+    private void DrawPlaceholderChips(string id, string[] placeholders, float innerWidth)
     {
-        var placeholders = PlaceholdersFor(type);
         var origin = ImGui.GetCursorScreenPos();
         float gap = theme.Gap(0.5f);
         float x = origin.X;

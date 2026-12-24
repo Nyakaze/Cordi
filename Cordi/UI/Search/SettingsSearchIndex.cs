@@ -80,11 +80,7 @@ public sealed class SettingsSearchIndex
             return labelScore + 40;
 
         int pageScore = MatchScore(entry.PageLabel, needle);
-        if (pageScore > 0)
-            return pageScore + 10;
-
-        int keywordScore = MatchScore(entry.Keywords, needle);
-        return keywordScore > 0 ? keywordScore : 0;
+        return Math.Max(pageScore > 0 ? pageScore + 10 : 0, MatchScore(entry.Keywords, needle));
     }
 
     private static int MatchScore(string haystack, string needle)

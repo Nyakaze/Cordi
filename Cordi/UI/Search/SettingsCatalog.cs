@@ -351,6 +351,19 @@ public static class SettingsCatalog
             ("", "Prefix mode", "title prefix above name"),
             ("", "Text Replacements", "replace original text"));
 
+        Page(index, PageIds.ActivityRichPresence, "Rich Presence", FontAwesomeIcon.IdBadge,
+            ("", "Show on my Discord profile", "rpc rich presence status toggle"),
+            ("", "Text", "rich presence line tooltip placeholder template format"),
+            ("", "Character name", "rich presence privacy hide free company"),
+            ("", "World", "rich presence privacy hide data centre center"),
+            ("", "Location", "rich presence privacy hide zone duty ward instance"),
+            ("", "Party size", "rich presence members"),
+            ("", "Elapsed time", "rich presence timer playtime"),
+            ("", "Job icon", "rich presence small image class"),
+            ("", "Show AFK", "rich presence away"),
+            ("", "Hide while AFK", "rich presence away"),
+            ("", "Hide in cutscenes", "rich presence cutscene"));
+
         Page(index, PageIds.ActivityPlaying, "Playing", FontAwesomeIcon.Gamepad,
             ("", "Report this activity", "playing game status toggle"),
             ("", "Title Format", "template placeholder format string"),

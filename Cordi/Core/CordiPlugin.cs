@@ -58,6 +58,7 @@ public class CordiPlugin : IDalamudPlugin
     public DiscordEmbedFactory EmbedFactory { get; private set; }
     public AdvertisementFilterService AdvertisementFilterService { get; private set; }
     public ActivityManager ActivityManager { get; private set; }
+    public RichPresenceService RichPresence { get; private set; } = null!;
     public EmoteTitleService EmoteTitles { get; private set; }
     public HonorificBridge HonorificBridge { get; private set; }
     public DiscordSlashCommandService SlashCommandService { get; private set; }
@@ -181,6 +182,7 @@ public class CordiPlugin : IDalamudPlugin
         RememberMe = _provider.GetRequiredService<RememberMeService>();
         SelfTest = _provider.GetRequiredService<SelfTestService>();
         ActivityManager = _provider.GetRequiredService<ActivityManager>();
+        RichPresence = _provider.GetRequiredService<RichPresenceService>();
         EmoteTitles = _provider.GetRequiredService<EmoteTitleService>();
 
         DiscordConnection = _provider.GetRequiredService<DiscordConnection>();

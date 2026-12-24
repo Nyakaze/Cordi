@@ -37,6 +37,8 @@ namespace Cordi.Services
 
         public string CurrentTitle => _broadcaster.LastTitle;
 
+        public string ActivityTitle { get; private set; } = string.Empty;
+
         public int CurrentCycleIndex => _cycler.Index;
 
         public ActivityManager(
@@ -190,6 +192,8 @@ namespace Cordi.Services
                 title = ActivityText.Truncate(title, DiscordActivityConfig.MaxTitleLength);
             }
 
+            ActivityTitle = title;
+
             var player = _localPlayer.Character;
 
             if (player is null)
@@ -218,6 +222,7 @@ namespace Cordi.Services
         {
             _isIdle = true;
             _lastCandidate = null;
+            ActivityTitle = string.Empty;
 
             _cycler.Reset();
             _broadcaster.Clear(_localPlayer.Character);

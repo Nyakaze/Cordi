@@ -23,6 +23,7 @@ public static class PageIds
     public const string EmoteLog = "watchers/Emote Log";
     public const string CombinedOverlay = "watchers/Combined Overlay";
     public const string ActivityOverview = "activity/Overview";
+    public const string ActivityRichPresence = "activity/Rich Presence";
     public const string ActivityPlaying = "activity/Playing";
     public const string ActivityListening = "activity/Listening";
     public const string ActivityWatching = "activity/Watching";
@@ -58,6 +59,7 @@ public sealed partial class ConfigWindow
         PageIds.EmoteLog,
         PageIds.CombinedOverlay,
         PageIds.ActivityOverview,
+        PageIds.ActivityRichPresence,
         PageIds.ActivityPlaying,
         PageIds.ActivityListening,
         PageIds.ActivityWatching,
@@ -76,6 +78,7 @@ public sealed partial class ConfigWindow
         ["Emote Log"] = FontAwesomeIcon.TheaterMasks,
         ["Combined Overlay"] = FontAwesomeIcon.Columns,
         ["Overview"] = FontAwesomeIcon.WaveSquare,
+        ["Rich Presence"] = FontAwesomeIcon.IdBadge,
         ["Playing"] = FontAwesomeIcon.Gamepad,
         ["Listening"] = FontAwesomeIcon.Music,
         ["Watching"] = FontAwesomeIcon.Video,
@@ -101,6 +104,7 @@ public sealed partial class ConfigWindow
         [PageIds.ChatboxSearch] = "Search the full message history by keyword, player, channel and date",
         [PageIds.ChatboxStorage] = "History limits, image cache and maintenance",
         ["Overview"] = "What Cordi is reading from Discord and putting on your title",
+        ["Rich Presence"] = "What your own Discord profile shows while you play",
         ["Playing"] = "Titles built from the game your Discord account is playing",
         ["Listening"] = "Titles built from the track your Discord account is listening to",
         ["Watching"] = "Titles built from what your Discord account is watching",

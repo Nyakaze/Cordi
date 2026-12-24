@@ -96,6 +96,8 @@ internal static class ServiceRegistration
 
         services.AddSingleton<RememberMeService>();
         services.AddSingleton<ActivityManager>();
+        services.AddSingleton(sp => new DiscordIpcClient(sp.GetRequiredService<CordiLogService>()));
+        services.AddSingleton<RichPresenceService>();
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<EmoteTitleService>(sp, configDirectory));
         services.AddSingleton<EmoteBackAction>();
         services.AddSingleton<EmoteDiscordNotifier>();

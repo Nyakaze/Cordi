@@ -22,18 +22,20 @@ public static class ActivitySelector
         var candidates = new List<ActivityCandidate>();
         var enabled = config.EnabledTypes();
 
-        if (presence is null)
+        var activities = presence?.Activities.Where(activity => activity.ApplicationId?.Value != DiscordIpcClient.ApplicationId).ToList();
+
+        if (activities is null)
             log?.Debug(LogSource, "Cached presence is null — no presence data received yet.");
-        else if (presence.Activities is not { Count: > 0 })
+        else if (activities.Count == 0)
             log?.Debug(LogSource, "Presence has no activities.");
         else
         {
             if (log is not null)
-                foreach (var skipped in presence.Activities.Where(activity => !enabled.Includes(activity)))
+                foreach (var skipped in activities.Where(activity => !enabled.Includes(activity)))
                     log.Debug(LogSource,
                         $"Activity '{skipped.Name}' ({skipped.Type}) has no enabled type config — skipped.");
 
-            candidates.AddRange(presence.Activities
+            candidates.AddRange(activities
                 .WithTypes(enabled)
                 .Select(activity => Match(activity, config, log))
                 .Where(candidate => candidate is not null)

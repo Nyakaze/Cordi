@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Cordi.Configuration;
 using Cordi.Domain;
+using Cordi.Services.Activity;
 using Cordi.Services.Chatbox;
 using Cordi.Services.Discord.Connection;
 using Cordi.Services.Discord.Projections;
@@ -37,6 +38,7 @@ public sealed class SelfTestService
     private readonly Lazy<ChatboxService> _chatbox;
     private readonly EmoteLogService _emoteLog;
     private readonly GameBlacklistService _blacklist;
+    private readonly RichPresenceService _richPresence;
 
     public SelfTestService(
         Configuration.Configuration config,
@@ -45,7 +47,8 @@ public sealed class SelfTestService
         DiscordChannelProjection channels,
         Lazy<ChatboxService> chatbox,
         EmoteLogService emoteLog,
-        GameBlacklistService blacklist)
+        GameBlacklistService blacklist,
+        RichPresenceService richPresence)
     {
         _config = config;
         _characters = characters;
@@ -54,6 +57,7 @@ public sealed class SelfTestService
         _chatbox = chatbox;
         _emoteLog = emoteLog;
         _blacklist = blacklist;
+        _richPresence = richPresence;
     }
 
     public IReadOnlyList<SelfTestResult> Results { get; private set; } = Array.Empty<SelfTestResult>();
@@ -106,6 +110,7 @@ public sealed class SelfTestService
 
         Check("Discord", "Connection", DiscordState);
         Check("Discord", "Mapped channels", MappedChannels);
+        Check("Discord", "Rich Presence", RichPresence);
 
         Results = results;
         LastRun = DateTime.Now;
@@ -207,6 +212,16 @@ public sealed class SelfTestService
             _ => (SelfTestState.Skip, $"Not installed. Needed for: {usedFor}"),
         };
     }
+
+    private (SelfTestState, string) RichPresence() => _richPresence.Status switch
+    {
+        RichPresenceStatus.Off => (SelfTestState.Skip, "Turned off"),
+        RichPresenceStatus.LoggedOut => LoginFirst(),
+        RichPresenceStatus.OtherPlugin => (SelfTestState.Warn, "Paused, the Discord Rich Presence plugin is running"),
+        RichPresenceStatus.Connecting => (SelfTestState.Warn, "Not connected, Discord has to be running and not as administrator"),
+        RichPresenceStatus.Hidden => (SelfTestState.Pass, "Connected, nothing is shown right now"),
+        _ => (SelfTestState.Pass, "Shown on your profile"),
+    };
 
     private (SelfTestState, string) DiscordState()
     {

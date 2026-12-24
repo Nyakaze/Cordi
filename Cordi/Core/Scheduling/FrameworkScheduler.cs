@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using Cordi.Domain;
 using Cordi.Services;
+using Cordi.Services.Activity;
 using Cordi.Services.Discord.Presence;
 using Cordi.Services.Features;
 using Dalamud.Plugin.Services;
@@ -14,6 +15,7 @@ public class FrameworkScheduler(
     LocalPlayerProvider localPlayer,
     DiscordPresenceWatcher presence,
     ActivityManager activity,
+    RichPresenceService richPresence,
     PartyService party,
     PeeperService peeper) : IDisposable
 {
@@ -41,6 +43,7 @@ public class FrameworkScheduler(
             activity.OnFrameworkUpdate(framework);
         });
         Run("LocalPlayer", () => localPlayer.Tick(framework));
+        Run("RichPresence", () => richPresence.Tick(DateTime.UtcNow));
 
         if (Service.ClientState.IsLoggedIn)
         {

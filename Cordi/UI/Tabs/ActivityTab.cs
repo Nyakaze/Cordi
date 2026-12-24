@@ -70,6 +70,7 @@ public partial class ActivityTab : ConfigTabBase
     protected override IReadOnlyList<(string Label, Action Draw)> GetSubTabs() => new (string, Action)[]
     {
         ("Overview", DrawOverviewPage),
+        ("Rich Presence", DrawRichPresencePage),
         ("Playing", DrawPlayingPage),
         ("Listening", DrawListeningPage),
         ("Watching", DrawWatchingPage),

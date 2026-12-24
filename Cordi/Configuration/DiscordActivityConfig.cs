@@ -30,6 +30,8 @@ public class DiscordActivityConfig
 
     public EmoteTitleSettings EmoteTitles { get; set; } = new();
 
+    public RichPresenceConfig RichPresence { get; set; } = new();
+
     public bool SyncCustomPreset(string? characterName, uint worldId)
     {
         if (CustomPresets.Count == 0) return false;
