@@ -21,6 +21,7 @@ public sealed partial class ConfigWindow : Window, IDisposable
 
     private readonly SidebarNav sidebar;
     private readonly StatChips statChips;
+    private readonly StatsPopup statsPopup;
     private readonly PageHeader pageHeader;
     private readonly SettingsSearchIndex searchIndex = new();
     private readonly SearchBox searchBox;
@@ -66,6 +67,8 @@ public sealed partial class ConfigWindow : Window, IDisposable
 
         sidebar = new SidebarNav(theme);
         statChips = new StatChips(theme);
+        statsPopup = new StatsPopup(theme, new Services.HeaderStatsService(config, plugin.Characters, plugin.LocalPlayer,
+            new Lazy<Services.Chatbox.ChatboxService>(() => plugin.Chatbox), log));
         pageHeader = new PageHeader(theme);
         searchBox = new SearchBox(theme, searchIndex);
         SettingsCatalog.Register(searchIndex);

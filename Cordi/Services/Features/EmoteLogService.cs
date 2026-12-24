@@ -18,6 +18,7 @@ namespace Cordi.Services.Features;
 public class EmoteLogService : IDisposable
 {
     private const string LogSource = "EmoteLog";
+    private const string CustomEmoteLabel = "Custom emote";
 
     private readonly Configuration.Configuration _config;
     private readonly CordiLogService _log;
@@ -150,7 +151,7 @@ public class EmoteLogService : IDisposable
     private void LogEmote(IPlayerCharacter player, string emoteName, string emoteCommand, bool isCustom = false) =>
         RecordEmote(Player.FromGameObject(player), player.Name.ToString(), player.HomeWorld.Value.Name.ToString(), emoteName, emoteCommand, isCustom);
 
-    private void RecordEmote(Player interned, string playerName, string playerWorld, string emoteName, string emoteCommand, bool isCustom, bool simulated = false)
+    internal void RecordEmote(Player interned, string playerName, string playerWorld, string emoteName, string emoteCommand, bool isCustom, bool simulated = false)
     {
 
         EmoteEvent entry;
@@ -196,12 +197,12 @@ public class EmoteLogService : IDisposable
         else
         {
             _log.Info(LogSource, $"{entry.User}@{entry.World} used {entry.EmoteName} ({entry.Command})");
+        }
 
-            if (!simulated)
-            {
-                _config.Stats.IncrementEmotesTracked();
-                _characters.RecordEmote(playerName, playerWorld);
-            }
+        if (!simulated)
+        {
+            _config.Stats.IncrementEmotesTracked();
+            _characters.RecordEmote(playerName, playerWorld, isCustom ? CustomEmoteLabel : emoteName);
         }
 
         if (BlacklistEntries.Find(_config.EmoteLog.Blacklist, playerName, playerWorld)?.DisableDiscord == true) return;

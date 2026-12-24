@@ -27,6 +27,16 @@ public sealed partial class ChatboxService
         return channelId;
     }
 
+    public Dictionary<string, string> ChannelNames()
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var entry in Config.Conversations.Items.ToArray()) names[entry.Id] = entry.Label;
+        foreach (var channel in Channels) names[channel.Config.Id] = channel.Config.Name;
+
+        return names;
+    }
+
     public IReadOnlyList<ChatboxChannelSummary> ArchivedChannels()
     {
         var archived = new List<ChatboxChannelSummary>();

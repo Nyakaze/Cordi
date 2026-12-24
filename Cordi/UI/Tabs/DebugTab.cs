@@ -1,3 +1,4 @@
+using Cordi.Extensions;
 using System;
 using System.Linq;
 using System.Numerics;
@@ -840,21 +841,9 @@ public class DebugTab : ConfigTabBase
             ImGui.TextUnformatted(kvp.Value.Count.ToString("N0"));
 
             ImGui.TableNextColumn();
-            ImGui.TextColored(theme.MutedText, FormatRelativeTime(kvp.Value.LastSeen));
+            ImGui.TextColored(theme.MutedText, RelativeTime.Short(kvp.Value.LastSeen, DateTime.Now));
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(kvp.Value.LastSeen.ToString("yyyy-MM-dd HH:mm:ss"));
         }
-    }
-
-    private static string FormatRelativeTime(DateTime when)
-    {
-        var span = DateTime.Now - when;
-        if (span.TotalSeconds < 30) return "just now";
-        if (span.TotalMinutes < 1) return $"{(int)span.TotalSeconds}s ago";
-        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}m ago";
-        if (span.TotalDays < 1) return $"{(int)span.TotalHours}h ago";
-        if (span.TotalDays < 30) return $"{(int)span.TotalDays}d ago";
-        if (span.TotalDays < 365) return $"{(int)(span.TotalDays / 30)}mo ago";
-        return $"{(int)(span.TotalDays / 365)}y ago";
     }
 
     private const int DebugRowLimit = 200;

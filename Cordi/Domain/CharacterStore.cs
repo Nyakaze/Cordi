@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -42,6 +43,14 @@ public sealed class CharacterRecord
 
     public string Label => World.Length == 0 ? Name : FullName;
 }
+
+public enum ActivityKind
+{
+    Peep = 0,
+    Emote = 1,
+}
+
+public sealed record ActivityTally(DateTime Day, string Name, string World, string Emote, long Count);
 
 public sealed class CharacterStore : IDisposable
 {
@@ -198,9 +207,10 @@ public sealed class CharacterStore : IDisposable
             r.PeepCount++;
             r.PeepLastSeen = Now;
         });
+        RecordActivity(ActivityKind.Peep, name, world, string.Empty);
     }
 
-    public void RecordEmote(string name, string world)
+    public void RecordEmote(string name, string world, string emote = "")
     {
         if (name.Length == 0) return;
 
@@ -209,6 +219,63 @@ public sealed class CharacterStore : IDisposable
             r.EmoteCount++;
             r.EmoteLastSeen = Now;
         });
+        RecordActivity(ActivityKind.Emote, name, world, emote);
+    }
+
+    private void RecordActivity(ActivityKind kind, string name, string world, string emote)
+    {
+        lock (_gate)
+        {
+            if (_connection == null || _disposed) return;
+
+            try
+            {
+                using var command = _connection.CreateCommand();
+                command.CommandText =
+                    "INSERT INTO activity (at, kind, name, world, emote) VALUES ($at, $kind, $name, $world, $emote);";
+                command.Parameters.AddWithValue("$at", Now);
+                command.Parameters.AddWithValue("$kind", (int)kind);
+                command.Parameters.AddWithValue("$name", name);
+                command.Parameters.AddWithValue("$world", world);
+                command.Parameters.AddWithValue("$emote", emote);
+                command.ExecuteNonQuery();
+            }
+            catch (Exception ex)
+            {
+                _log.Log(LogSource, CordiLogLevel.Warning, $"Failed to record the activity of {name}@{world}", ex);
+            }
+        }
+    }
+
+    public IReadOnlyList<ActivityTally> History(ActivityKind kind)
+    {
+        if (_connection == null || _disposed) return Array.Empty<ActivityTally>();
+
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = _connection.DataSource,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString());
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, name, world, emote, COUNT(*)
+            FROM activity WHERE kind = $kind GROUP BY day, name, world, emote;
+            """;
+        command.Parameters.AddWithValue("$kind", (int)kind);
+
+        var tallies = new List<ActivityTally>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            tallies.Add(new ActivityTally(
+                DateTime.ParseExact(reader.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4)));
+        }
+
+        return tallies;
     }
 
     public void RecordTell(string fullName)
@@ -298,6 +365,14 @@ public sealed class CharacterStore : IDisposable
                 checked_at        INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (name, world)
             ) WITHOUT ROWID;
+
+            CREATE TABLE IF NOT EXISTS activity (
+                at    INTEGER NOT NULL,
+                kind  INTEGER NOT NULL,
+                name  TEXT    NOT NULL,
+                world TEXT    NOT NULL,
+                emote TEXT    NOT NULL
+            );
             """);
 
         foreach (var (name, definition) in AddedColumns) AddColumnIfMissing(name, definition);

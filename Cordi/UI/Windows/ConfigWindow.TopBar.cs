@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Numerics;
+using Cordi.Services;
 using Cordi.UI.Components;
 using Cordi.UI.Themes;
 using Dalamud.Bindings.ImGui;
@@ -24,12 +25,18 @@ public sealed partial class ConfigWindow
 
         var chips = BuildStatChips();
         float chipsWidth = 0f;
+        StatChipClick? click = null;
 
         if (chips.Count > 0)
         {
             bool compact = availWidth - statChips.Measure(chips, false) - theme.Gap(2f) < theme.Scaled(UiTheme.SearchMinWidth);
-            chipsWidth = statChips.Draw(chips, new Vector2(origin.X + availWidth, chipTop), compact);
+            chipsWidth = statChips.Draw(chips, new Vector2(origin.X + availWidth, chipTop), compact, out click);
         }
+
+        if (click is { } hit)
+            statsPopup.Toggle(hit.Stat, hit.BottomRight);
+
+        statsPopup.Draw();
 
         float searchWidth = availWidth - chipsWidth - theme.Gap(2f);
         float maxSearchWidth = theme.Scaled(320f);
@@ -65,10 +72,11 @@ public sealed partial class ConfigWindow
         {
             chips.Add(new StatChip
             {
+                Stat = HeaderStat.Messages,
                 Label = "Messages",
                 Value = stats.TotalMessages.ToString("N0"),
                 Icon = FontAwesomeIcon.CommentDots,
-                Tooltip = "Total messages processed",
+                Tooltip = "Total messages relayed with Discord, click for stats",
             });
         }
 
@@ -76,10 +84,11 @@ public sealed partial class ConfigWindow
         {
             chips.Add(new StatChip
             {
+                Stat = HeaderStat.Peers,
                 Label = "Peers",
                 Value = stats.TotalPeepsTracked.ToString("N0"),
                 Icon = FontAwesomeIcon.UserFriends,
-                Tooltip = "Total players tracked",
+                Tooltip = "Times players looked at you, click for stats",
             });
         }
 
@@ -87,10 +96,11 @@ public sealed partial class ConfigWindow
         {
             chips.Add(new StatChip
             {
+                Stat = HeaderStat.Emotes,
                 Label = "Emotes",
                 Value = stats.TotalEmotesTracked.ToString("N0"),
                 Icon = FontAwesomeIcon.SmileBeam,
-                Tooltip = "Total emotes tracked",
+                Tooltip = "Emotes used on you, click for stats",
             });
         }
 

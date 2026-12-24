@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Cordi.Services;
 using Cordi.UI.Themes;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -10,11 +11,14 @@ namespace Cordi.UI.Components;
 
 public sealed class StatChip
 {
+    public required HeaderStat Stat { get; init; }
     public required string Label { get; init; }
     public required string Value { get; init; }
     public required FontAwesomeIcon Icon { get; init; }
     public string Tooltip { get; init; } = string.Empty;
 }
+
+public readonly record struct StatChipClick(HeaderStat Stat, Vector2 BottomRight);
 
 public sealed class StatChips
 {
@@ -26,6 +30,7 @@ public sealed class StatChips
     }
 
     private readonly List<float> widths = new();
+    private int pressedIndex = -1;
 
     public float Measure(IReadOnlyList<StatChip> chips, bool compact)
     {
@@ -36,8 +41,9 @@ public sealed class StatChips
         return total;
     }
 
-    public float Draw(IReadOnlyList<StatChip> chips, Vector2 rightAnchor, bool compact)
+    public float Draw(IReadOnlyList<StatChip> chips, Vector2 rightAnchor, bool compact, out StatChipClick? click)
     {
+        click = null;
         if (chips.Count == 0)
             return 0f;
 
@@ -55,9 +61,14 @@ public sealed class StatChips
         float x = rightAnchor.X - total;
         for (int i = 0; i < chips.Count; i++)
         {
-            DrawChip(chips[i], new Vector2(x, rightAnchor.Y), widths[i], height, i, compact);
+            if (DrawChip(chips[i], new Vector2(x, rightAnchor.Y), widths[i], height, i, compact))
+                click = new StatChipClick(chips[i].Stat, new Vector2(x + widths[i], rightAnchor.Y + height));
+
             x += widths[i] + gap;
         }
+
+        if (ImGui.IsMouseReleased(ImGuiMouseButton.Left))
+            pressedIndex = -1;
 
         return total;
     }
@@ -74,16 +85,21 @@ public sealed class StatChips
         return theme.Scaled(30f) + textWidth + theme.PadX(2.4f);
     }
 
-    private void DrawChip(StatChip chip, Vector2 min, float width, float height, int index, bool compact)
+    private bool DrawChip(StatChip chip, Vector2 min, float width, float height, int index, bool compact)
     {
         var draw = ImGui.GetWindowDrawList();
         var max = min + new Vector2(width, height);
 
         ImGui.SetCursorScreenPos(min);
         ImGui.InvisibleButton($"##stat-chip-{index}", new Vector2(width, height));
-        bool hovered = ImGui.IsItemHovered();
+        bool hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByPopup);
         if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             theme.Tooltip(compact ? $"{chip.Label}: {chip.Tooltip}" : chip.Tooltip);
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                pressedIndex = index;
+        }
 
         draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? theme.RowHover : theme.CardBg), theme.Radius(1.2f));
         draw.AddRect(min, max, ImGui.GetColorU32(theme.Border), theme.Radius(1.2f));
@@ -116,5 +132,7 @@ public sealed class StatChips
         ImGui.SetCursorScreenPos(new Vector2(textX, valueY));
         ImGui.TextUnformatted(chip.Value);
         theme.ApplyFontScale();
+
+        return hovered && pressedIndex == index && ImGui.IsMouseReleased(ImGuiMouseButton.Left);
     }
 }
